@@ -1,0 +1,27 @@
+# Brotfall
+
+Endless flowing fractals with music to match. The colours pour inward forever, like a zoom that never ends.
+
+Brotfall is a browser toy inspired by MandleAcid (1993) and the Mac fractal shareware of its day. It is plain HTML and JavaScript with WebGL, and has no build step.
+
+## Using it
+
+The dock at the bottom does the main things: play or pause, reverse, change colours and change fractal. **More** holds presets, music (acid house, downtempo, ambient), Learn, Fly in and Tour. **All settings** holds everything else.
+
+Add `#kiosk` to the address for a wall display or screensaver. It starts quietly with the controls hidden and the Tour running.
+
+## How it stays light
+
+The fractal is calculated into a stored image only when the view changes. Each frame after that only recolours the stored image, which is the same palette-cycling trick the 1993 original used. Automatic quality lowers the resolution on slow hardware such as a Raspberry Pi 3B+.
+
+## Running locally
+
+```
+python3 -m http.server 8080
+```
+
+Then open http://localhost:8080. Opening the file directly will not load the 303 voice.
+
+## Credits
+
+The 303 voice (`voice303.js`) comes from SQUELCH under the MIT License. See the notice at the top of that file.

@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Brotfall</title>
+<meta name="claude:search" content="Brotfall: a full-screen fractal toy whose colours flow endlessly inward like a never-ending zoom, with music to match. Four big buttons do the main things: play or pause, reverse, change colours and change fractal. Behind More are presets, music from acid house to calm ambient, a fly-in autopilot, a hands-off tour and short lessons about fractals; behind that, every detailed setting. A modern take on 1990s Mac shareware fractal toys, easy enough for kids, light enough for a Raspberry Pi kiosk.">
+<meta name="theme-color" content="#07060c">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Monoton&family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly toy first, deep instrument underneath.
+   IDEA: a 1993 colour-cycling toy reborn: four big buttons on a dock, everything else one layer further in.
+   PICTURE: the full-bleed fractal, always flowing.
+   COLOUR and TYPE: the fractal owns colour; UI is smoked glass with an acid-lime accent; Monoton brand, Chakra Petch controls.
+   LAYOUT: dock at the bottom; More opens a side panel on wide screens and a sheet above the dock on phones. */
+:root{color-scheme:dark;--glass:rgba(12,10,22,.74);--ink:#f3f0ff;--dim:#b9b2d6;--acid:#c6ff3d;--pink:#ff4fd8;--line:rgba(255,255,255,.14)}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#07060c;color:var(--ink);font:16px/1.45 "Chakra Petch",system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.glass{background:var(--glass);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);border:1px solid var(--line)}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.f{fill:currentColor;stroke:none}
+.b{font:700 14px "Chakra Petch",sans-serif;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.b:hover{background:rgba(255,255,255,.13)}.b.on{background:var(--acid);color:#0b0a10;border-color:var(--acid)}.b:disabled{opacity:.4;cursor:default}
+.ib{width:44px;height:44px;border-radius:50%;display:inline-grid;place-items:center;color:var(--ink);background:none;border:0;cursor:pointer;padding:0}
+.ib:hover{background:rgba(255,255,255,.1)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--acid);outline-offset:2px}
+</style>
+</head>
+<body data-ui="dock">
+<style>
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab}
+#c:active{cursor:grabbing}
+#toast{position:fixed;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);border-radius:999px;padding:6px 16px;font-size:14px;opacity:0;transition:opacity .4s;pointer-events:none;z-index:8;white-space:nowrap}
+#toast.on{opacity:1}
+#rescue{position:fixed;top:max(60px,calc(env(safe-area-inset-top) + 52px));left:50%;transform:translateX(-50%);display:none;align-items:center;gap:8px;border-radius:999px;padding:6px 6px 6px 16px;z-index:7;font-size:14px;white-space:nowrap}
+#rescue.on{display:flex}#rescue .b{min-height:38px}
+</style>
+<canvas id="c"></canvas>
+<div id="toast" class="glass" role="status"></div>
+<div id="rescue" class="glass" role="status"><span>Not much to see here.</span><button class="b on" id="rescueBtn">Take me back</button><button class="ib" id="rescueX" aria-label="Dismiss"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+
+<style>
+#start{position:fixed;inset:0;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at center,rgba(7,6,12,.1),rgba(7,6,12,.7));z-index:9;transition:opacity .5s}
+#start.gone{opacity:0;pointer-events:none}
+.card{text-align:center;max-width:540px}
+.card h1{font:400 clamp(40px,10vw,88px)/1.05 Monoton,"Chakra Petch",sans-serif;margin:0 0 12px;color:#fff;text-shadow:0 0 18px rgba(198,255,61,.55),0 0 2px #000}
+.card p{margin:0 auto 22px;color:#e4def8;max-width:32ch;text-shadow:0 1px 3px #000;font-size:17px}
+.card small{display:block;margin-top:18px;color:var(--dim);font-size:13px;text-shadow:0 1px 3px #000}
+.go{font:700 20px "Chakra Petch",sans-serif;color:#0b0a10;background:var(--acid);border:0;border-radius:999px;padding:16px 44px;min-height:58px;cursor:pointer;box-shadow:0 0 0 6px rgba(198,255,61,.18),0 10px 30px rgba(0,0,0,.5)}
+.go:focus-visible{outline:3px solid #fff;outline-offset:4px}
+.quiet{display:block;margin:12px auto 0;background:none;border:0;color:#e4def8;font:500 15px "Chakra Petch",sans-serif;text-decoration:underline;cursor:pointer;min-height:44px}
+</style>
+<div id="start">
+ <div class="card">
+  <h1>Brotfall</h1>
+  <p>Endless colour, falling forever inward. Tap a button, drag to explore, pinch to zoom.</p>
+  <button class="go" id="goBtn">Start</button>
+  <button class="quiet" id="silentBtn">Start without sound</button>
+  <small>After MandleAcid (1993) and the Mac fractal shareware of its day.</small>
+ </div>
+</div>
+
+<style>
+/* layer 1: the dock */
+#dock{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));z-index:5;display:flex;gap:4px;padding:6px;border-radius:22px;transition:left .35s}
+.db{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:84px;height:66px;border:0;border-radius:16px;background:none;color:var(--ink);font:700 13px "Chakra Petch",sans-serif;cursor:pointer;padding:4px}
+.db:hover{background:rgba(255,255,255,.09)}.db.on{background:rgba(198,255,61,.16);color:var(--acid)}
+.db span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.db canvas{width:40px;height:22px;border-radius:6px;display:block;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+.db.big{background:var(--acid);color:#0b0a10}.db.big:hover{background:#d4ff6a}
+/* corner: sound and hide, or show controls when hidden */
+#corner{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:6;display:flex;gap:6px;transition:right .35s}
+#corner .ib{background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+#showBtn{display:none;opacity:.6;border-radius:999px;padding:0 14px;min-height:44px}
+#showBtn:hover,#showBtn:focus-visible{opacity:1}
+body[data-ui=hidden] #dock,body[data-ui=hidden] #sheet,body[data-ui=hidden] #keys,body[data-ui=hidden] #corner .ib,body[data-ui=hidden] #hint{display:none!important}
+body[data-ui=hidden] #showBtn{display:inline-flex}
+/* first-run hint */
+#hint{position:fixed;left:0;right:0;margin:0 auto;width:max-content;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 92px);z-index:6;display:none;align-items:center;gap:12px;border-radius:16px;padding:10px 10px 10px 16px;max-width:calc(100% - 24px);font-size:15px}
+#hint.on{display:flex}
+#hint::after{content:"";position:absolute;bottom:-7px;left:50%;width:12px;height:12px;background:inherit;border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:translateX(-50%) rotate(45deg)}
+/* key hints */
+#keys{position:fixed;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));z-index:5;display:none;border-radius:14px;padding:10px 14px;font-size:13px;color:var(--dim);line-height:1.7;pointer-events:none}
+#keys b{color:var(--ink);display:inline-block;min-width:4.4em}
+body[data-keys=on] #keys{display:block}
+@media(pointer:coarse){#keys{display:none!important}}
+@media(max-width:480px){.db{width:calc((100vw - 44px)/5);font-size:11px;padding:2px}#hint{font-size:14px}}
+</style>
+<nav id="dock" class="glass" aria-label="Main controls">
+ <button class="db big" id="dPlay" aria-label="Pause the colours"><svg class="i f" viewBox="0 0 24 24" id="dPlayI"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg><span id="dPlayL">Pause</span></button>
+ <button class="db" id="dRev" aria-label="Reverse the flow"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/></svg><span>Reverse</span></button>
+ <button class="db" id="dCol" aria-label="Next colours"><canvas id="dSw" width="256" height="1"></canvas><span id="dColL">Colours</span></button>
+ <button class="db" id="dFrac" aria-label="Next fractal"><svg class="i" viewBox="0 0 24 24"><path d="M12 12a1.5 1.5 0 0 1 3 0a3 3 0 0 1-6 0a4.5 4.5 0 0 1 9 0a6 6 0 0 1-12 0a7.5 7.5 0 0 1 15 0"/></svg><span id="dFracL">Fractal</span></button>
+ <button class="db" id="dMore" aria-expanded="false" aria-controls="sheet"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span>More</span></button>
+</nav>
+<div id="corner">
+ <button class="ib" id="cSound" aria-label="Turn sound on"><svg class="i" viewBox="0 0 24 24" id="cSoundI"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg></button>
+ <button class="ib" id="cHide" aria-label="Hide controls"><svg class="i" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 9 6 9 6a15 15 0 0 1-3 3.5M6.5 7.5C4.2 9.1 3 12 3 12s4 6 9 6a9 9 0 0 0 4-1"/></svg></button>
+ <button class="b glass" id="showBtn"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Controls</button>
+</div>
+<div id="hint" class="glass" role="note"><span>Tap the <b>colour strip</b> or the <b>fractal's name</b> to change them. <b>More</b> has presets, music and lessons.</span><button class="b on" id="hintOk">Got it</button></div>
+<div id="keys" class="glass" aria-hidden="true">
+ <div><b>Space</b>play or pause</div><div><b>R</b>reverse</div><div><b>C · ↑ ↓</b>colours</div><div><b>N</b>next fractal</div><div><b>+ −</b>flow speed</div><div><b>D · T</b>fly in, tour</div><div><b>0</b>reset view</div><div><b>Q</b>sound on or off</div><div><b>H</b>hide controls</div><div><b>K</b>these hints</div>
+</div>
+
+<style>
+/* layers 2 and 3: the sheet */
+#sheet{position:fixed;z-index:5;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));width:380px;border-radius:22px;display:none;flex-direction:column;overflow:hidden}
+body.open #sheet{display:flex}
+body.open #corner{right:calc(max(16px,env(safe-area-inset-right)) + 392px)}
+body.open #dock{left:calc((100% - 396px)/2)}
+.shd{display:flex;align-items:center;gap:4px;padding:10px 10px 8px}
+.shd h2{flex:1;margin:0;font-size:18px;padding-left:4px}
+#sBack{visibility:hidden}body[data-view]:not([data-view=home]) #sBack{visibility:visible}
+.sb{flex:1;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:2px 16px 18px}
+.sb>[data-v]{display:none}
+body[data-view=home] [data-v=home],body[data-view=presets] [data-v=presets],body[data-view=music] [data-v=music],body[data-view=learn] [data-v=learn],body[data-view=settings] [data-v=settings]{display:block}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tile{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px;min-height:112px;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.tile:hover{background:rgba(255,255,255,.1)}.tile b{font-size:17px}.tile small{color:var(--dim);font-size:13px;line-height:1.3}
+.tile.on{border-color:var(--acid);background:rgba(198,255,61,.12)}.tile.on svg{color:var(--acid)}
+.wide{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:none;color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.wide:hover{background:rgba(255,255,255,.07)}.wide span{flex:1}.wide small{display:block;color:var(--dim);font-size:13px}
+.note{font-size:14px;color:var(--dim);margin:6px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.grid .b{display:block;text-align:left;white-space:normal;line-height:1.25;padding:10px 12px;min-height:58px}
+.grid .b span{display:block;font-weight:500;font-size:12px;color:var(--dim)}
+.choice{display:flex;align-items:center;gap:12px;width:100%;margin-bottom:8px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.choice:hover{background:rgba(255,255,255,.09)}.choice.on{border-color:var(--acid);background:rgba(198,255,61,.12)}
+.choice b{display:block;font-size:16px}.choice small{color:var(--dim);font-size:13px;line-height:1.3;display:block}
+.choice i{width:18px;height:18px;border-radius:50%;border:2px solid var(--dim);flex:none}.choice.on i{border-color:var(--acid);background:radial-gradient(var(--acid) 45%,transparent 50%)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips .b{min-height:40px;font-size:13px;padding:0 11px}
+.sl{display:flex;align-items:center;gap:10px;flex:1 1 100%;font-size:14px;color:var(--dim)}
+.sl input{flex:1;accent-color:var(--acid);height:40px}.sl output{color:var(--ink);min-width:3em;text-align:right;font-variant-numeric:tabular-nums}
+.pals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.pl{display:flex;flex-direction:column;gap:5px;padding:7px 8px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.04);color:var(--ink);font:500 13px "Chakra Petch",sans-serif;text-align:left;cursor:pointer}
+.pl canvas{width:100%;height:12px;border-radius:3px;display:block}.pl.on{border-color:var(--acid);background:rgba(198,255,61,.1)}
+.mix input[type=color]{width:52px;height:44px;border:1px solid var(--line);border-radius:10px;background:none;padding:3px;cursor:pointer}
+details.acc{border:1px solid var(--line);border-radius:14px;margin-bottom:8px;background:rgba(255,255,255,.03)}
+details.acc>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;cursor:pointer;font-weight:700;min-height:48px}
+details.acc>summary::-webkit-details-marker{display:none}
+details.acc>summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--dim);border-bottom:2px solid var(--dim);transform:rotate(45deg);margin-top:-4px;transition:transform .2s}
+details.acc[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
+details.acc>summary small{flex:1;color:var(--dim);font-weight:500;font-size:13px;text-align:right;margin-right:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.accb{padding:0 14px 14px}.accb h4{font-size:13px;color:var(--dim);margin:12px 0 6px}
+.tog{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;margin:8px 0}.tog small{display:block;color:var(--dim);font-size:12px}
+#steps{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;margin:12px 0 6px}
+#steps i{height:12px;border-radius:3px;background:rgba(255,255,255,.08)}
+#steps i.g{background:rgba(255,255,255,.32)}#steps i.a{background:rgba(198,255,61,.55)}#steps i.s{border-bottom:2px solid var(--pink)}#steps i.now{background:#fff;box-shadow:0 0 10px #fff}
+.view{display:flex;gap:6px;margin-top:6px}.view .b:first-child{flex:1;justify-content:flex-start;overflow:hidden;text-overflow:ellipsis}
+.keylist{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;font-size:13px;color:var(--dim)}.keylist b{color:var(--ink)}
+.readout{font-size:12px;color:var(--dim);display:flex;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums;margin-top:8px}
+#lesson h3{font-size:24px;line-height:1.1;margin:8px 0 10px;text-wrap:balance}
+#lesson p,#lesson li{font-size:15px}#lesson ul{padding-left:20px}
+#lesson details{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+#lesson details summary{cursor:pointer;font-weight:700;color:var(--acid);min-height:40px;display:flex;align-items:center}
+#lesson details p{color:#ddd8f0}#lesson code{font-family:ui-monospace,Menlo,monospace;font-size:.95em;color:var(--acid)}
+.dots{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.dots button{width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.08);cursor:pointer;padding:0}.dots button.on{background:var(--acid);border-color:var(--acid)}
+.lnav{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
+@media(max-width:759px){
+ #sheet{top:auto;left:8px;right:8px;width:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 86px);height:min(50vh,460px)}
+ body.open #corner{right:max(12px,env(safe-area-inset-right))}
+ body.open #dock{left:50%}
+ #hint{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 90px)}
+}
+</style>
+<section id="sheet" class="glass" aria-label="More">
+ <div class="shd">
+  <button class="ib" id="sBack" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+  <h2 id="sTitle">More</h2>
+  <button class="ib" id="sClose" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+ </div>
+ <div class="sb" id="sb">
+  <div data-v="home">
+   <div class="tiles">
+    <button class="tile" data-go="presets"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><b>Presets</b><small>Hand-picked places to visit</small></button>
+    <button class="tile" data-go="music"><svg class="i" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><b>Music</b><small id="tMusic">Off</small></button>
+    <button class="tile" data-go="learn"><svg class="i" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5"/></svg><b>Learn</b><small>What is a fractal, anyway?</small></button>
+    <button class="tile" id="tFly"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="9"/></svg><b>Fly in</b><small id="tFlyS">Off. Zoom forever on autopilot</small></button>
+    <button class="tile" id="tTour" style="grid-column:span 2"><svg class="i" viewBox="0 0 24 24"><path d="M3 12c3-6 6-6 9 0s6 6 9 0"/><circle cx="3" cy="12" r="1.5"/><circle cx="21" cy="12" r="1.5"/></svg><b>Tour</b><small id="tTourS">Off. Glide between favourite places on its own</small></button>
+   </div>
+   <button class="wide" data-go="settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span><b>All settings</b><small>Every palette, blending, saved views, sound details, keys</small></span><svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+  </div>
+
+  <div data-v="presets">
+   <button class="b on" id="surpriseBtn" style="width:100%;margin-bottom:10px">Surprise me</button>
+   <div class="grid" id="presets"></div>
+  </div>
+
+  <div data-v="music">
+   <button class="choice" data-m="off"><i></i><span><b>Off</b><small>Just the pictures</small></span></button>
+   <button class="choice" data-m="acid"><i></i><span><b>Acid house</b><small>A squelchy 303 bassline with kick and hats</small></span></button>
+   <button class="choice" data-m="downtempo"><i></i><span><b>Downtempo</b><small>A relaxed beat, round bass and soft chords</small></span></button>
+   <button class="choice" data-m="ambient"><i></i><span><b>Ambient</b><small>No drums. Slow pads and drifting bells</small></span></button>
+   <div id="steps"></div>
+   <p class="note">Every spot in the fractal writes its own tune. Move and it changes.</p>
+   <div class="row"><button class="b" id="rerollBtn">New tune here</button></div>
+  </div>
+
+  <div data-v="learn" id="lesson">
+   <span class="note" id="lCount"></span>
+   <div class="dots" id="lDots"></div>
+   <h3 id="lTitle"></h3>
+   <div id="lBody"></div>
+   <div class="row"><button class="b on" id="lShow">Show me</button></div>
+   <details id="lDeep"><summary>Go deeper</summary><div id="lDeepBody"></div></details>
+   <div class="lnav"><button class="b" id="lPrev">Previous</button><button class="b" id="lNext">Next</button></div>
+  </div>
+
+  <div data-v="settings">
+   <details class="acc"><summary>Colours<small id="sumCol"></small></summary><div class="accb">
+    <div class="pals" id="pals"></div>
+    <h4>Your mix</h4>
+    <div class="row mix"><input type="color" id="mix0" aria-label="Mix colour 1"><input type="color" id="mix1" aria-label="Mix colour 2"><input type="color" id="mix2" aria-label="Mix colour 3"><button class="b" id="mixBtn">Use my mix</button></div>
+    <h4>Acid Flashbacks</h4>
+    <div class="pals" id="palsAcid"></div>
+    <h4>Shape</h4>
+    <label class="sl">Flow speed <input type="range" id="spd" min="0" max="100" value="40"><output id="spdO">40</output></label>
+    <label class="sl">Bands <input type="range" id="dens" min="5" max="80" value="30"><output id="densO">3.0</output></label>
+    <label class="sl">Colour curve <input type="range" id="curve" min="-100" max="100" value="0"><output id="curveO">1.00</output></label>
+   </div></details>
+   <details class="acc"><summary>Fractal<small id="sumFrac"></small></summary><div class="accb">
+    <div class="chips" id="forms"></div>
+    <h4>Detail</h4>
+    <div class="chips" id="detail"><button class="b" data-d="0">Plain</button><button class="b" data-d="1">Stalks</button><button class="b" data-d="2">Filaments</button></div>
+    <div class="row" style="margin-top:10px"><button class="b" id="resetBtn">Reset view</button></div>
+    <p class="note">Tip: long-press or Alt-click any spot on the Mandelbrot to open its Julia set.</p>
+   </div></details>
+   <details class="acc"><summary>Blend two views<small id="sumBlend">Off</small></summary><div class="accb">
+    <p class="note">Mix two places, the way MandleAcid mixed Image A and Image B. Grab this view as layer B, then explore somewhere else.</p>
+    <button class="b on" id="grabBtn">Grab this view as B</button>
+    <div class="tog"><span>Layer B<small id="bInfo">Nothing grabbed yet</small></span><button class="b" id="bBtn" disabled>Off</button></div>
+    <div class="tog"><span>Invert<small>Flip this view's colours</small></span><button class="b" id="invBtn">Off</button></div>
+    <div class="tog"><span>Mutate<small>Flip B and subtract instead of multiply</small></span><button class="b" id="mutBtn" disabled>Off</button></div>
+   </div></details>
+   <details class="acc"><summary>Saved views<small id="sumViews"></small></summary><div class="accb">
+    <div class="row"><button class="b" id="saveBtn">Save this view</button><button class="b" id="backBtn">Go back</button></div>
+    <div id="views"></div>
+    <div class="tog"><span>Auto rescue<small>Back out when the screen goes blank</small></span><button class="b" id="autoBtn">Off</button></div>
+   </div></details>
+   <details class="acc"><summary>Sound<small id="sumSound"></small></summary><div class="accb">
+    <div class="chips" id="music2"><button class="b" data-m="off">Off</button><button class="b" data-m="acid">Acid house</button><button class="b" data-m="downtempo">Downtempo</button><button class="b" data-m="ambient">Ambient</button></div>
+    <p class="note" id="musicNote"></p>
+    <div class="tog"><span>Drums</span><button class="b" id="beatBtn">On</button></div>
+    <div class="tog"><span>303 voice<small>Light is easier on small computers like a Raspberry Pi</small></span><span class="chips" id="voice"><button class="b" data-vo="auto">Auto</button><button class="b" data-vo="full">Full</button><button class="b" data-vo="light">Light</button></span></div>
+    <label class="sl">Tempo <input type="range" id="bpm" min="60" max="160" value="128"><output id="bpmO">128</output></label>
+    <div class="readout"><span id="riffI">Tune ----</span><span id="depthI"></span></div>
+   </div></details>
+   <details class="acc"><summary>Screen and keys</summary><div class="accb">
+    <h4>Quality</h4>
+    <div class="chips" id="qual"><button class="b" data-q="auto">Automatic</button><button class="b" data-q="high">Sharp</button><button class="b" data-q="low">Fast</button></div>
+    <p class="note" id="qInfo"></p>
+    <div class="tog"><span>Show keyboard shortcuts<small>A small list in the top corner</small></span><button class="b" id="keysBtn">Off</button></div>
+    <div class="tog"><span>Hide all controls<small>Bring them back with the corner button or H</small></span><button class="b" id="hideBtn2">Hide</button></div>
+    <p class="note">Kiosk or screensaver: add <code>#kiosk</code> to the address. It starts quietly with the controls hidden and the Tour running.</p>
+    <div class="keylist"><b>Space</b><span>play or pause</span><b>R</b><span>reverse</span><b>C · ↑ ↓</b><span>colours</span><b>N</b><span>next fractal (Shift for previous)</span><b>+ −</b><span>flow speed</span><b>← →</b><span>colour curve</span><b>D · T</b><span>fly in, tour</span><b>0</b><span>reset view</span><b>G B I M</b><span>grab B, layer B, invert, mutate</span><b>S · ⌫</b><span>save view, go back</span><b>Q</b><span>sound on or off</span><b>H · K</b><span>hide controls, key hints</span><b>A · F</b><span>animate, freeze (the 1993 keys)</span></div>
+   </div></details>
+  </div>
+ </div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+
+// ---------- formulas ----------
+// m: point is the parameter (Mandelbrot-like). dive: has famous deep spots.
+const FORMS=[
+ {n:'Mandelbrot',c:[-.6,0],s:3,p:[0,0],m:1},
+ {n:'Julia',c:[0,0],s:3,p:[-.7269,.1889]},
+ {n:'Lambda sine',c:[0,0],s:7,p:[1,.4]},
+ {n:'Lambda cosine',c:[0,0],s:6,p:[2.95,0]},
+ {n:'Lambda exponent',c:[.5,0],s:7,p:[.38,0]},
+ {n:'Lambda z(1−z)',c:[.5,0],s:1.3,p:[2.6,1.1]},
+ {n:'Distort',c:[-.5,0],s:3.4,p:[.7,0],m:1},
+ {n:'Distort II',c:[-.6,0],s:3,p:[0,0],m:1},
+ {n:'Biomorph',c:[0,0],s:4,p:[.5,0]},
+ {n:'Newton',c:[0,0],s:3,p:[0,0]},
+ {n:'Lyapunov',c:[3.4,3.25],s:1.1,p:[0,0]}
+];
+const PRESETS=[
+ {n:'Seahorse Spiral',d:'Mandelbrot, deep',f:0,c:[-.7436439,.1318259],s:.006},
+ {n:'Elephant Parade',d:'Mandelbrot',f:0,c:[.286,.0115],s:.012},
+ {n:'Douady Rabbit',d:'Julia',f:1,c:[0,0],s:2.8,p:[-.123,.745]},
+ {n:'Dendrite',d:'Julia',f:1,c:[0,0],s:3.2,p:[0,1]},
+ {n:'Sine Lace',d:'Lambda sine',f:2,c:[0,0],s:7,p:[1,.4]},
+ {n:'Cosine Cathedral',d:'Lambda cosine',f:3,c:[0,0],s:6,p:[2.95,0]},
+ {n:'Exponential Hair',d:'Lambda exponent',f:4,c:[.6,0],s:5,p:[.38,0]},
+ {n:'Logistic Lace',d:'Lambda z(1−z)',f:5,c:[.5,0],s:1.3,p:[2.6,1.1]},
+ {n:'Squashed Brot',d:'Distort, D 0.7',f:6,c:[-.5,0],s:3.4,p:[.7,0]},
+ {n:'Smeared Brot',d:'Distort II',f:7,c:[-.6,0],s:3,p:[0,0]},
+ {n:'Bio Cells',d:'Biomorph',f:8,c:[0,0],s:4,p:[.5,0]},
+ {n:'Newton Star',d:'Newton, z³ − 1',f:9,c:[0,0],s:3,p:[0,0]},
+ {n:'Zircon Ribbons',d:'Lyapunov, AB',f:10,c:[3.4,3.25],s:1.1}
+];
+const SPOTS=[[-.743643887,.131825904],[-.7453,.1127],[.2925,.0149],[-1.25066,.02012],[-.16070135,1.0375665],[-.7746806,.1374168],[-1.7687788,.0017389],[.3602404,-.6413130],[-.0452407,.9868162],[.2549870,.0005077]];
+
+// ---------- Flashback palettes (new, in the spirit of the 1993 set) ----------
+function cosp(t,a,b,c,d){return [0,1,2].map(k=>a[k]+b[k]*Math.cos(6.28318*(c[k]*t+d[k])))}
+function hsv(h,s,v){const f=n=>{const k=(n+h*6)%6;return v-v*s*Math.max(0,Math.min(k,4-k,1))};return[f(5),f(3),f(1)]}
+function rnd(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const hexc=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+function grad(stops){const c=stops.map(hexc),L=[...c,c[0]];return i=>{const t=i/256*(L.length-1),k=Math.floor(t),f=t-k;return L[k].map((x,j)=>x+(L[k+1][j]-x)*f)}}
+let CUSTOM=['#0b1d3a','#e07a5f','#f2cc8f'],customFn=grad(CUSTOM);
+const PALS=[
+ ['Aurora',grad(['#071426','#0e4d64','#1f9e89','#a6e3a1','#6a4c93']),'calm'],
+ ['Ember',grad(['#0b0710','#4a0c1d','#b3301f','#f08c2c','#fbe3a6']),'calm'],
+ ['Ocean',grad(['#04121f','#0b3a63','#1b78a8','#7ed0e0','#e8f6f7']),'calm'],
+ ['Dusk',grad(['#1b1537','#4b2e63','#a1477a','#e8846b','#f6c89f']),'calm'],
+ ['Moss',grad(['#0f1a12','#2f4f2f','#6b8f47','#c8d59a','#f2efd8']),'calm'],
+ ['Viridis',grad(['#440154','#3b528b','#21918c','#5ec962','#fde725']),'calm'],
+ ['Glacier',grad(['#f4f8fb','#c9e2f2','#7fb2d6','#3d6d96','#1c2f44']),'calm'],
+ ['Copper',grad(['#170d08','#5a2e14','#b5651d','#e3a75f','#f7e2b8']),'calm'],
+ ['Pastel Dawn',grad(['#f7d6e0','#c9b6e4','#b5e3d8','#fbe7b2']),'calm'],
+ ['Ink and Paper',grad(['#f3efe6','#8a8784','#1d1d24']),'calm'],
+ ['Your mix',i=>customFn(i),'mine'],
+ ['Blotter',i=>cosp(i/64,[.5,.5,.5],[.5,.5,.5],[1,1,1],[0,.33,.67]),'acid'],
+ ['Tie-Dye Slick',(()=>{const r=rnd(7),h=Array.from({length:16},()=>r());return i=>{const k=i>>4,t=(i&15)/15;return hsv(h[k],.9,.25+.75*t)}})(),'acid'],
+ ['Meltdown',i=>{const t=(i%32)/31;return[Math.min(1,t*2.2),Math.max(0,t*2-.6),Math.max(0,t*3-2.2)]},'acid'],
+ ['Neon Spores',i=>{const t=(i%16)/15;return (i>>4)%2?[t,.15*t,.85*t]:[.25*t,t,.2*t]},'acid'],
+ ['Wormhole',i=>{const k=i%16;const v=k===0?1:k===1?.55:k===2?.2:0;return[v*.6,v,v]},'acid'],
+ ['Kool-Aid Strobe',i=>i%4<2?hsv(i/256*3%1,1,1):[0,0,0],'acid'],
+ ['Night Bloom',i=>cosp(i/128,[.35,.2,.5],[.35,.25,.4],[1,1,1],[.55,.65,.75]),'acid'],
+ ['Candy Bands',i=>hsv(((i>>5)/8+.05)%1,.45,1),'acid'],
+ ['Grayscale',i=>{const t=Math.abs((i%128)/64-1);return[t,t,t]},'acid'],
+ ['Zebra',i=>(i>>2)%2?[1,1,1]:[0,0,0],'acid']
+];
+
+
+
+// ---------- state ----------
+const S={quality:'auto',rsL:0,voice:'auto',tour:false,dens:3,music:'acid',palName:'Aurora',custom:null,f:0,c:[-.6,0],s:3,p:[0,0],B:null,bOn:false,inv:false,mut:false,pal:0,spd:40,anim:true,dir:1,curve:0,detail:0,bpm:128,beat:true,playing:false,audioOK:false,dive:false,bars:0,reroll:0,ui:'dock',keys:false,auto:true,seen:false};
+const LS=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
+const SV=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+{const s=LS('mandleAcid');if(s){for(const k of['palName','bpm','spd','beat','curve','detail','keys','auto','dens','music','custom','seen','quality','rsL','voice'])if(s[k]!=null)S[k]=s[k]}
+ if(!['acid','downtempo','ambient'].includes(S.music))S.music='acid';
+ if(S.custom){CUSTOM=S.custom;customFn=grad(CUSTOM)}S.pal=Math.max(0,PALS.findIndex(p=>p[0]===S.palName))}
+const save=()=>SV('mandleAcid',{quality:S.quality,rsL:S.quality==='auto'?rs:S.rsL,voice:S.voice,palName:PALS[S.pal][0],dens:S.dens,music:S.music,custom:S.custom,bpm:S.bpm,spd:S.spd,beat:S.beat,curve:S.curve,detail:S.detail,keys:S.keys,auto:S.auto,seen:S.seen});
+let VIEWS=LS('mandleAcidViews')||[];const HIST=[];
+const view=()=>({f:S.f,c:[...S.c],s:S.s,p:[...S.p]});
+function setView(v,quiet){S.f=v.f;S.c=[...v.c];S.s=v.s;S.p=[...(v.p||FORMS[v.f].p)];boring=-3;glide=null;aim=null;$('rescue').classList.remove('on');syncUI();if(!quiet)newRiff()}
+
+// ---------- WebGL ----------
+const cv=$('c');const gl=cv.getContext('webgl',{antialias:false});
+const VS='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+const FS=`precision highp float;
+uniform vec2 res,cA,cB,pA,pB,shf;uniform float probe,lg,dens,sA,sB,fA,fB,maxIt,curve,off,flash,detail,bOn,inv,mut;uniform sampler2D pal;
+vec2 cm(vec2 a,vec2 b){return vec2(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x);}
+vec2 cd(vec2 a,vec2 b){return vec2(a.x*b.x+a.y*b.y,a.y*b.x-a.x*b.y)/dot(b,b);}
+float ch(float x){return .5*(exp(x)+exp(-x));}float sh(float x){return .5*(exp(x)-exp(-x));}
+vec2 csin(vec2 z){return vec2(sin(z.x)*ch(z.y),cos(z.x)*sh(z.y));}
+vec2 ccos(vec2 z){return vec2(cos(z.x)*ch(z.y),-sin(z.x)*sh(z.y));}
+vec2 cexp(vec2 z){return exp(z.x)*vec2(cos(z.y),sin(z.y));}
+float shape(float n){return maxIt*pow(clamp(n/maxIt,0.,1.),curve);}
+float idx(float n){float m=lg>.5?log2(n+1.)*24.:n;return 1.+mod(shape(m)*dens,254.);}
+// returns 0 for inside, 1..255 outside: MandleAcid-style counts
+float esc(vec2 p,float fv,vec2 par,float sc){
+ int f=int(fv+.5);float px=sc/min(res.x,res.y);
+ if(f==10){float x=.5,l=0.;for(int i=0;i<260;i++){float r=mod(float(i),2.)<1.?p.x:p.y;x=r*x*(1.-x);if(i>=40)l+=log(abs(r*(1.-2.*x))+1e-7);}
+  l/=220.;if(l>0.)return 0.;return 1.+mod(shape(-l*40.)*3.,254.);}
+ if(f==9){vec2 z=p;float n=0.;for(int i=0;i<80;i++){vec2 z2=cm(z,z);vec2 fz=cm(z2,z)-vec2(1,0);if(dot(fz,fz)<1e-9)break;z-=cd(fz,3.*z2);n+=1.;}
+  float root=floor(mod(atan(z.y,z.x)/2.0944+3.5,3.));return 1.+mod(root*85.+shape(n)*6.,254.);}
+ bool mb=(f==0||f==6||f==7);vec2 z=mb?(f==7?vec2(p.x,0.):vec2(0.)):p;vec2 c=mb?p:par;
+ vec2 dz=f==0?vec2(0.):vec2(1.,0.);float n=0.,m2=0.,trap=1e9;bool gone=false;
+ for(int i=0;i<1000;i++){
+  if(float(i)>=maxIt)break;
+  if(f<=1){if(detail>1.5)dz=2.*cm(z,dz)+(f==0?vec2(1,0):vec2(0));z=cm(z,z)+c;}
+  else if(f==6)z=vec2(z.x*z.x-z.y*z.y+c.x,2.*par.x*z.x*z.y+c.y);
+  else if(f==7)z=cm(z,z)+c;
+  else if(f==2)z=cm(par,csin(z));
+  else if(f==3)z=cm(par,ccos(z));
+  else if(f==4)z=cm(par,cexp(z));
+  else if(f==5)z=cm(par,cm(z,vec2(1,0)-z));
+  else z=cm(cm(z,z),z)-z+c;
+  trap=min(trap,min(abs(z.x),abs(z.y)));m2=dot(z,z);
+  if(f==2||f==3){if(abs(z.y)>50.){gone=true;break;}}
+  else if(f==4){if(z.x>50.){gone=true;break;}}
+  else if(f==8){if(abs(z.x)>10.||abs(z.y)>10.||m2>100.){gone=true;break;}}
+  else if(m2>256.){gone=true;break;}
+  n+=1.;
+ }
+ float st=detail>.5&&detail<1.5&&trap<.05?1.-trap/.05:0.;
+ if(!gone)return st>0.?1.+mod(160.+90.*st,254.):0.;
+ if(detail>1.5&&f<=1){float de=.5*sqrt(m2)*.5*log(m2)/max(length(dz),1e-9);if(de<px*1.3)return 0.;}
+ float mu=n;
+ if(f<=1||f>=5&&f<=7)mu=n+1.-log2(max(1.,.5*log2(m2)));
+ if(f==8)return (abs(z.x)<10.||abs(z.y)<10.)?1.+mod(shape(n)*9.,254.):1.+mod(128.+shape(n)*3.,254.);
+ float v=idx(mu);
+ if(st>0.)v=1.+mod(v+110.*st,254.);
+ return v;
+}
+void main(){
+ vec2 q=(gl_FragCoord.xy-.5*res-shf)/min(res.x,res.y);
+ float v=esc(q*sA+cA,fA,pA,sA);
+ if(bOn>.5){
+  float b=esc(q*sB+cB,fB,pB,sB);
+  float a=floor(v);b=floor(b);
+  if(inv>.5)a=255.-a;
+  if(mut>.5)b=255.-b;
+  float r=mut>.5?floor(a*a/255.)-floor(b*b/255.):a*b;
+  if(r>255.)r=a-b;if(r==0.)r=1.;if(r<1.)r=-r;
+  v=mod(r,256.);
+ }else if(inv>.5&&v>0.)v=256.-v;
+ gl_FragColor=vec4(floor(v)/255.,fract(v),0.,1.);
+}`;
+// colour pass: recolours the stored escape values every frame, with wrap-aware smoothing
+const DFS=`precision highp float;
+uniform sampler2D cache,pal;uniform vec2 res,csz,tsz;uniform float off,flash;
+float dv(vec2 ij){ij=clamp(ij,vec2(0.),csz-1.);vec4 t=texture2D(cache,(ij+.5)/tsz);return t.r*255.+t.g;}
+float uw(float x,float a){return x-a>127.?x-254.:a-x>127.?x+254.:x;}
+void main(){
+ vec2 p=gl_FragCoord.xy/res*csz-.5,i0=floor(p),f=p-i0;
+ float a=dv(i0),b=dv(i0+vec2(1.,0.)),c=dv(i0+vec2(0.,1.)),d=dv(i0+vec2(1.,1.)),v;
+ if(a<1.||b<1.||c<1.||d<1.)v=dv(floor(p+.5));
+ else{v=mix(mix(a,uw(b,a),f.x),mix(uw(c,a),uw(d,a),f.x),f.y);v=1.+mod(v-1.,254.);}
+ if(v<1.){gl_FragColor=vec4(vec3(.015+.05*flash),1.);return;}
+ vec3 col=texture2D(pal,vec2((v+off*256.+.5)/256.,.5)).rgb;
+ gl_FragColor=vec4(col*(1.+.3*flash),1.);
+}`;
+
+
+// a tiny offscreen render of the same view, read back in one go to find where the detail is
+const PH=40;let PW=64,pfb=null,ptex=null,pbuf=null;
+let U={},UC={},prC=null,prD=null,palTex=null,cTex=null,cFb=null,glOK=false,TW=1,TH=1,cw=1,ch=1,precNote='';
+// rs: resolution of the stored fractal; mf: extra reduction while the view is moving; cs: canvas scale
+let rs=1,mf=1,cs=1;
+function sh(type,src){const o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o}
+function mkProg(fs){const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.bindAttribLocation(pr,0,'p');gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(pr));return pr}
+function mkTex(w,h,filt,wrap){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filt);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filt);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrap);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t}
+function mkFb(t){const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);gl.bindFramebuffer(gl.FRAMEBUFFER,null);return fb}
+function initGL(){
+ glOK=false;if(!gl)return;
+ try{
+  const hp=gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT),prec=hp&&hp.precision>0?'highp':'mediump';
+  if(prec!=='highp')precNote='This graphics chip has lower precision, so deep zooms blur sooner.';
+  const P=t=>t.replace('precision highp float','precision '+prec+' float');
+  prC=mkProg(P(FS));prD=mkProg(P(DFS));
+  for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut'])U[k]=gl.getUniformLocation(prC,k);
+  for(const k of['cache','pal','res','csz','tsz','off','flash'])UC[k]=gl.getUniformLocation(prD,k);
+  const qb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,qb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  palTex=mkTex(256,1,gl.LINEAR,gl.REPEAT);cTex=null;cFb=null;glOK=true;
+ }catch(e){console.error(e);document.querySelector('.card p').textContent='The fractal shader failed to start in this browser.'}
+}
+if(gl)initGL();else document.querySelector('.card p').textContent='This browser has no WebGL, so the fractal cannot draw here.';
+function loadPal(){if(!glOK)return;const a=new Uint8Array(1024),fn=PALS[S.pal][1];for(let i=0;i<256;i++){const c=fn(i);for(let k=0;k<3;k++)a[i*4+k]=Math.max(0,Math.min(255,c[k]*255));a[i*4+3]=255}
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,palTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,256,1,0,gl.RGBA,gl.UNSIGNED_BYTE,a);needDraw=true}
+
+function makeTargets(){
+ if(!glOK)return;
+ TW=Math.max(1,Math.round(W*rs));TH=Math.max(1,Math.round(H*rs));
+ if(cTex)gl.deleteTexture(cTex);if(cFb)gl.deleteFramebuffer(cFb);cTex=mkTex(TW,TH,gl.NEAREST,gl.CLAMP_TO_EDGE);cFb=mkFb(cTex);
+ PW=Math.max(16,Math.min(128,Math.round(PH*W/Math.max(1,H))));
+ if(ptex)gl.deleteTexture(ptex);if(pfb)gl.deleteFramebuffer(pfb);ptex=mkTex(PW,PH,gl.NEAREST,gl.CLAMP_TO_EDGE);pfb=mkFb(ptex);pbuf=new Uint8Array(PW*PH*4);
+ drawnKey='';needDraw=true;
+}
+
+let W=0,H=0,M=1,dpr=1,needDraw=true,drawnKey='',drawnFrac=1,lastKey='',lastChange=0;
+function resize(){dpr=Math.min(window.devicePixelRatio||1,1.5)*cs;W=Math.max(1,Math.round(innerWidth*dpr));H=Math.max(1,Math.round(innerHeight*dpr));M=Math.max(1,Math.min(W,H));cv.width=W;cv.height=H;makeTargets();layout()}
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();glOK=false});
+cv.addEventListener('webglcontextrestored',()=>{initGL();loadPal();makeTargets()});
+const ro=new ResizeObserver(resize);ro.observe(document.body);
+
+// ---------- what part of the screen is actually visible ----------
+let vis={x0:0,x1:innerWidth,y0:0,y1:innerHeight},shX=0,shY=0;
+function layout(){
+ const w=innerWidth,h=innerHeight,v={x0:0,x1:w,y0:0,y1:h};
+ if(S.ui!=='hidden'){const d=$('dock').getBoundingClientRect();if(d.height)v.y1=Math.min(v.y1,d.top-6);
+  if(document.body.classList.contains('open')){const sh=$('sheet').getBoundingClientRect();if(w>=760)v.x1=sh.left-6;else v.y1=Math.min(v.y1,sh.top-6)}}
+ vis=v;
+}
+const cx=()=>W/2+shX,cy=()=>H/2-shY;
+const toWorld=(px,py)=>[S.c[0]+(px*dpr-cx())/M*S.s,S.c[1]-(py*dpr-cy())/M*S.s];
+const glToWorld=(px,py)=>[S.c[0]+(px-cx())/M*S.s,S.c[1]+(py-(H-cy()))/M*S.s];
+
+// ---------- touch, mouse, wheel ----------
+const ptrs=new Map();let lastPinch=null,settleT=0,pressT=0,pressAt=null,floorT=0;
+function zoomAt(px,py,f){const w=toWorld(px,py);const ns=Math.min(20,Math.max(2e-5,S.s*f));
+ if(ns<=2e-5&&f<1&&performance.now()-floorT>4000){floorT=performance.now();toast('That is as deep as the graphics chip can go')}
+ S.c=[w[0]-(px*dpr-cx())/M*ns,w[1]+(py*dpr-cy())/M*ns];S.s=ns;moved()}
+function moved(){tourT=performance.now();clearTimeout(settleT);settleT=setTimeout(settle,350);boring=0;glide=null;$('rescue').classList.remove('on')}
+function settle(){const v=view(),l=HIST[HIST.length-1];if(!l||l.f!==v.f||Math.abs(l.s-v.s)>1e-12||l.c[0]!==v.c[0]||l.c[1]!==v.c[1]){HIST.push(v);if(HIST.length>60)HIST.shift()}newRiff();syncUI()}
+function juliaAt(px,py){if(!FORMS[S.f].m)return;const w=toWorld(px,py);HIST.push(view());setView({f:1,c:[0,0],s:3,p:w});toast('Julia set for that spot')}
+cv.addEventListener('pointerdown',e=>{
+ cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});lastPinch=null;hideHint();
+ if((e.altKey||e.ctrlKey)&&e.button===0){juliaAt(e.clientX,e.clientY);ptrs.delete(e.pointerId);return}
+ clearTimeout(pressT);pressAt={x:e.clientX,y:e.clientY};
+ if(ptrs.size===1)pressT=setTimeout(()=>{if(pressAt&&ptrs.size===1){juliaAt(pressAt.x,pressAt.y);ptrs.clear()}},650);
+});
+cv.addEventListener('pointermove',e=>{
+ if(!ptrs.has(e.pointerId))return;
+ const p=ptrs.get(e.pointerId);const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+ if(pressAt&&Math.hypot(e.clientX-pressAt.x,e.clientY-pressAt.y)>8){clearTimeout(pressT);pressAt=null}
+ if(ptrs.size===1){S.c[0]-=dx*dpr/M*S.s;S.c[1]+=dy*dpr/M*S.s;moved()}
+ else if(ptrs.size===2){clearTimeout(pressT);const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+  if(lastPinch){S.c[0]-=(mx-lastPinch.mx)*dpr/M*S.s;S.c[1]+=(my-lastPinch.my)*dpr/M*S.s;zoomAt(mx,my,lastPinch.d/d)}
+  lastPinch={d,mx,my}}
+});
+const up=e=>{ptrs.delete(e.pointerId);lastPinch=null;clearTimeout(pressT);pressAt=null};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(e.deltaY*.0015))},{passive:false});
+cv.addEventListener('dblclick',e=>{if(!e.altKey&&!e.ctrlKey)zoomAt(e.clientX,e.clientY,.4)});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+
+// ---------- small helpers ----------
+let toastT=0;function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),1800)}
+function drawSw(c,i){const x=c.getContext('2d'),d=x.createImageData(256,1);for(let k=0;k<256;k++){const v=PALS[i][1](k);d.data.set([v[0]*255,v[1]*255,v[2]*255,255],k*4)}x.putImageData(d,0,0)}
+const curveVal=()=>Math.pow(3,S.curve/100);
+function depthText(){const d=FORMS[S.f].s/S.s;return (d<1000?d.toFixed(d<10?1:0):d.toExponential(1).replace('e+','e'))+'× zoom'}
+const onoff=(id,on,lab)=>{const b=$(id);b.classList.toggle('on',on);b.textContent=on?(lab?lab[0]:'On'):(lab?lab[1]:'Off')};
+const SPEAK_ON='<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>',SPEAK_OFF='<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/>';
+const SHORT=['Mandelbrot','Julia','Sine','Cosine','Exponent','Logistic','Distort','Smear','Biomorph','Newton','Lyapunov'];
+const MNAME={acid:'Acid house',downtempo:'Downtempo',ambient:'Ambient'};
+
+// ---------- layer 1: the dock ----------
+function togglePlay(){S.anim=!S.anim;syncUI();toast(S.anim?'Flowing':'Paused')}
+function reverse(){S.dir=-S.dir;syncUI();toast(S.dir>0?'Flowing inward':'Flowing outward')}
+function stepPal(d){S.pal=(S.pal+d+PALS.length)%PALS.length;loadPal();save();syncUI()}
+function stepForm(d){const i=(S.f+d+FORMS.length)%FORMS.length,f=FORMS[i];HIST.push(view());S.dive=false;setView({f:i,c:f.c,s:f.s,p:f.p});hop=1;toast(f.n)}
+$('dPlay').onclick=togglePlay;$('dRev').onclick=reverse;
+$('dCol').onclick=()=>{stepPal(1);toast(PALS[S.pal][0])};
+$('dFrac').onclick=()=>stepForm(1);
+$('dMore').onclick=()=>{if(document.body.classList.contains('open'))closeSheet();else openSheet('home')};
+
+// ---------- corner, hidden mode, hint ----------
+function setUI(m){S.ui=m;document.body.dataset.ui=m;if(m==='hidden'){closeSheet(true);toast('Controls hidden. Tap Controls in the corner, or press H.')}syncUI();requestAnimationFrame(layout)}
+$('cHide').onclick=$('hideBtn2').onclick=()=>setUI('hidden');$('showBtn').onclick=()=>setUI('dock');
+function hideHint(){if($('hint').classList.contains('on')){$('hint').classList.remove('on');S.seen=true;save()}}
+$('hintOk').onclick=hideHint;
+
+// ---------- layer 2 and 3: the sheet ----------
+const TITLES={home:'More',presets:'Presets',music:'Music',learn:'Learn',settings:'All settings'};
+function openSheet(v){document.body.classList.add('open');showView(v||'home');$('dMore').classList.add('on');$('dMore').setAttribute('aria-expanded','true');hideHint();requestAnimationFrame(layout)}
+function closeSheet(quiet){document.body.classList.remove('open');$('dMore').classList.remove('on');$('dMore').setAttribute('aria-expanded','false');requestAnimationFrame(layout)}
+function showView(v){document.body.dataset.view=v;$('sTitle').textContent=TITLES[v];$('sb').scrollTop=0;if(v==='learn')renderLesson();if(v==='settings')renderViews()}
+$('sb').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)showView(g.dataset.go)});
+$('sBack').onclick=()=>showView('home');$('sClose').onclick=()=>closeSheet();
+
+// fly in: the autopilot dive
+function setDive(on){S.dive=on;if(on)S.tour=false;diveOut=false;outFloor=false;zv=0;aim=null;pvs=[0,0];glide=null;syncUI();toast(on?'Flying in. It steers toward detail.':'Fly in off')}
+$('tFly').onclick=()=>setDive(!S.dive);
+
+// presets
+$('presets').innerHTML=PRESETS.map((p,i)=>`<button class="b" data-i="${i}">${p.n}<span>${p.d}</span></button>`).join('');
+$('presets').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;const p=PRESETS[+b.dataset.i];HIST.push(view());S.dive=false;setView({f:p.f,c:p.c,s:p.s,p:p.p||FORMS[p.f].p});hop=1;toast(p.n)});
+function surprise(){const p=PRESETS[Math.floor(Math.random()*PRESETS.length)];HIST.push(view());S.dive=false;setView({f:p.f,c:p.c,s:p.s,p:p.p||FORMS[p.f].p});S.pal=Math.floor(Math.random()*PALS.length);loadPal();save();hop=1;toast(p.n+' in '+PALS[S.pal][0])}
+$('surpriseBtn').onclick=surprise;
+
+// music
+function setMusic(m){
+ if(m==='off'){if(S.playing)setPlay(false);syncUI();return}
+ if(m!==S.music){if(S.music==='acid'&&v303)v303.port.postMessage({type:'stop'});else if(S.music==='acid'&&vca){vca.gain.cancelScheduledValues(ctx.currentTime);vca.gain.setTargetAtTime(0,ctx.currentTime,.02)}
+  S.music=m;S.bpm=MUSIC[m].bpm;if(dly)dly.delayTime.setTargetAtTime(60/S.bpm*.75,ctx.currentTime,.1);save()}
+ if(!S.audioOK)initAudio();else if(!S.playing)setPlay(true);
+ syncUI();
+}
+document.querySelectorAll('[data-m]').forEach(b=>b.addEventListener('click',()=>setMusic(b.dataset.m)));
+const soundToggle=()=>{if(!S.audioOK)initAudio();else setPlay(!S.playing)};
+$('cSound').onclick=soundToggle;
+$('rerollBtn').onclick=()=>{S.reroll++;newRiff();toast('New tune')};
+const stepsEl=$('steps');stepsEl.innerHTML=Array.from({length:16},()=>'<i></i>').join('');const stepEls=[...stepsEl.children];
+
+// settings: colours
+const sw=(p,i)=>`<button class="pl" data-p="${i}"><canvas width="256" height="1" data-sw="${i}"></canvas><span>${p[0]}</span></button>`;
+$('pals').innerHTML=PALS.map((p,i)=>p[2]!=='acid'?sw(p,i):'').join('');$('palsAcid').innerHTML=PALS.map((p,i)=>p[2]==='acid'?sw(p,i):'').join('');
+document.querySelectorAll('[data-sw]').forEach(c=>drawSw(c,+c.dataset.sw));
+CUSTOM.forEach((c,k)=>$('mix'+k).value=c);
+$('sheet').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b){S.pal=+b.dataset.p;loadPal();save();syncUI()}});
+$('mixBtn').onclick=()=>{CUSTOM=[0,1,2].map(k=>$('mix'+k).value);S.custom=CUSTOM;customFn=grad(CUSTOM);S.pal=PALS.findIndex(p=>p[2]==='mine');document.querySelectorAll('[data-sw]').forEach(c=>{if(PALS[+c.dataset.sw][2]==='mine')drawSw(c,+c.dataset.sw)});loadPal();save();syncUI();toast('Your mix')};
+$('spd').oninput=e=>{S.spd=+e.target.value;$('spdO').textContent=S.spd;save()};
+$('dens').oninput=e=>{S.dens=+e.target.value/10;$('densO').textContent=S.dens.toFixed(1);save()};
+$('curve').oninput=e=>{S.curve=+e.target.value;$('curveO').textContent=curveVal().toFixed(2);save()};
+// settings: fractal
+$('forms').innerHTML=FORMS.map((f,i)=>`<button class="b" data-f="${i}">${f.n}</button>`).join('');
+$('forms').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b)stepForm(+b.dataset.f-S.f)});
+$('detail').addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(b){S.detail=+b.dataset.d;save();syncUI()}});
+function resetView(){HIST.push(view());const f=FORMS[S.f];S.dive=false;setView({f:S.f,c:f.c,s:f.s,p:S.f===1?S.p:f.p});toast('Back to the whole '+f.n)}
+$('resetBtn').onclick=resetView;
+// settings: blend
+function grabB(){S.B={...view()};S.bOn=true;toast('Grabbed this view as layer B');syncUI()}
+$('grabBtn').onclick=grabB;
+$('bBtn').onclick=()=>{if(S.B){S.bOn=!S.bOn;if(!S.bOn)S.mut=false;syncUI()}};
+$('invBtn').onclick=()=>{S.inv=!S.inv;syncUI()};
+$('mutBtn').onclick=()=>{if(S.bOn){S.mut=!S.mut;syncUI()}};
+// settings: saved views
+function renderViews(){
+ const v=$('views');
+ if(!VIEWS.length){v.innerHTML='<p class="note">No saved views yet. Find a spot you love and save it, up to 20.</p>';return}
+ v.innerHTML=VIEWS.map((x,i)=>`<div class="view"><button class="b" data-gov="${i}"></button><button class="ib" data-del="${i}" aria-label="Delete"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join('');
+ v.querySelectorAll('[data-gov]').forEach(b=>b.textContent=VIEWS[+b.dataset.gov].name);
+}
+function saveView(){
+ if(VIEWS.length>=20){toast('20 views saved. Delete one first.');return}
+ const d=FORMS[S.f].s/S.s;const name=FORMS[S.f].n+' '+(VIEWS.length+1)+(d>=10?', '+(d<1000?Math.round(d):d.toExponential(0).replace('e+','e'))+'×':'');
+ VIEWS.push({...view(),pal:S.pal,curve:S.curve,detail:S.detail,name});SV('mandleAcidViews',VIEWS);renderViews();syncUI();toast('Saved '+name);
+}
+function goBack(){if(HIST.length<2)return;HIST.pop();setView(HIST[HIST.length-1]);toast('Back')}
+$('views').addEventListener('click',e=>{const g=e.target.closest('[data-gov]'),d=e.target.closest('[data-del]');
+ if(g){const v=VIEWS[+g.dataset.gov];HIST.push(view());S.dive=false;S.pal=v.pal??S.pal;S.curve=v.curve??S.curve;S.detail=v.detail??S.detail;loadPal();setView(v);save()}
+ if(d){VIEWS.splice(+d.dataset.del,1);SV('mandleAcidViews',VIEWS);renderViews();syncUI()}});
+$('saveBtn').onclick=saveView;$('backBtn').onclick=goBack;
+$('autoBtn').onclick=()=>{S.auto=!S.auto;save();syncUI()};
+// settings: sound and screen
+$('beatBtn').onclick=()=>{S.beat=!S.beat;save();syncUI()};
+$('bpm').oninput=e=>{S.bpm=+e.target.value;$('bpmO').textContent=S.bpm;if(dly)dly.delayTime.setTargetAtTime(60/S.bpm*.75,ctx.currentTime,.1);save()};
+$('keysBtn').onclick=()=>{S.keys=!S.keys;save();syncUI()};
+
+function syncUI(){
+ const b=document.body;b.dataset.ui=S.ui;b.dataset.keys=S.keys&&S.ui!=='hidden'?'on':'off';
+ $('dPlayL').textContent=S.anim?'Pause':'Play';$('dPlay').setAttribute('aria-label',S.anim?'Pause the colours':'Play the colours');
+ $('dPlayI').innerHTML=S.anim?'<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>':'<path d="M8 5v14l11-7z"/>';
+ $('dRev').classList.toggle('on',S.dir<0);
+ drawSw($('dSw'),S.pal);$('dColL').textContent=PALS[S.pal][0];$('dFracL').textContent=SHORT[S.f];
+ $('cSoundI').innerHTML=S.playing?SPEAK_ON:SPEAK_OFF;$('cSound').setAttribute('aria-label',S.playing?'Turn sound off':'Turn sound on');
+ $('tMusic').textContent=S.playing?MNAME[S.music]+', playing':'Off. Pick a style';
+ $('tFly').classList.toggle('on',S.dive);$('tTour').classList.toggle('on',S.tour);$('tTourS').textContent=S.tour?'On. A new place every 40 seconds':'Off. Glide between favourite places on its own';
+ document.querySelectorAll('[data-q]').forEach(x=>x.classList.toggle('on',x.dataset.q===S.quality));document.querySelectorAll('[data-vo]').forEach(x=>x.classList.toggle('on',x.dataset.vo===S.voice));$('tFlyS').textContent=S.dive?'On. Steering into detail':'Off. Zoom forever on autopilot';
+ document.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',S.playing?x.dataset.m===S.music:x.dataset.m==='off'));
+ $('musicNote').textContent=MUSIC[S.music].note;$('beatBtn').disabled=S.music==='ambient';onoff('beatBtn',S.beat);
+ document.querySelectorAll('.pl').forEach(x=>x.classList.toggle('on',+x.dataset.p===S.pal));
+ document.querySelectorAll('#forms [data-f]').forEach(x=>x.classList.toggle('on',+x.dataset.f===S.f));
+ document.querySelectorAll('#detail [data-d]').forEach(x=>x.classList.toggle('on',+x.dataset.d===S.detail));
+ $('spd').value=S.spd;$('spdO').textContent=S.spd;$('dens').value=Math.round(S.dens*10);$('densO').textContent=S.dens.toFixed(1);
+ $('curve').value=S.curve;$('curveO').textContent=curveVal().toFixed(2);$('bpm').value=S.bpm;$('bpmO').textContent=S.bpm;
+ $('bBtn').disabled=!S.B;onoff('bBtn',S.bOn);$('bInfo').textContent=S.B?FORMS[S.B.f].n+' view grabbed':'Nothing grabbed yet';
+ onoff('invBtn',S.inv);$('mutBtn').disabled=!S.bOn;onoff('mutBtn',S.mut&&S.bOn);onoff('autoBtn',S.auto);onoff('keysBtn',S.keys);
+ $('backBtn').disabled=HIST.length<2;
+ $('sumCol').textContent=PALS[S.pal][0];$('sumFrac').textContent=FORMS[S.f].n;$('sumBlend').textContent=S.bOn?'On':'Off';
+ $('sumViews').textContent=VIEWS.length?VIEWS.length+' saved':'';$('sumSound').textContent=S.playing?MNAME[S.music]:'Off';
+ $('depthI').textContent=depthText();
+}
+
+// quality, voice, tour
+$('qual').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(b){S.rsL=0;setQuality(b.dataset.q);toast(b.textContent+' quality')}});
+function lightVoice(){return S.voice==='light'||(S.voice==='auto'&&slowDevice())}
+$('voice').addEventListener('click',e=>{const b=e.target.closest('[data-vo]');if(!b)return;S.voice=b.dataset.vo;save();syncUI();if(S.audioOK)toast('The new voice starts next time the page opens')});
+let tourT=0,tourN=0;
+function setTour(on){S.tour=on;if(on){S.dive=false;tourT=performance.now()-36000}syncUI();toast(on?'Touring. Sit back.':'Tour off')}
+$('tTour').onclick=()=>setTour(!S.tour);
+function tourStep(){
+ tourN++;const calm=PALS.map((p,i)=>i).filter(i=>PALS[i][2]==='calm');
+ const pool=PRESETS.filter(p=>tourN%3?p.f===S.f:p.f!==S.f),p=(pool.length?pool:PRESETS)[Math.floor(Math.random()*(pool.length||PRESETS.length))];
+ S.pal=calm[Math.floor(Math.random()*calm.length)];loadPal();
+ const to={f:p.f,c:p.c,s:p.s,p:p.p||FORMS[p.f].p};
+ if(p.f===S.f&&JSON.stringify(to.p)===JSON.stringify(S.p)){HIST.push(view());glideTo(to,6000)}else{HIST.push(view());setView(to);hop=.6}
+ syncUI();
+}
+
+// ---------- keys ----------
+addEventListener('keydown',e=>{
+ if(e.metaKey||e.ctrlKey||e.target.closest('input'))return;
+ const k=e.key,inBtn=e.target.closest('button');let hit=true;
+ if(k===' '){if(inBtn)return;togglePlay()}
+ else if(k==='a'||k==='A'){S.anim=true;toast('Flowing')}
+ else if(k==='f'||k==='F'){S.anim=false;toast('Paused')}
+ else if(k==='r'||k==='R')reverse();
+ else if(k==='c'||k==='C'){stepPal(e.shiftKey?-1:1);toast(PALS[S.pal][0])}
+ else if(k==='ArrowUp'||k==='ArrowDown'){stepPal(k==='ArrowUp'?1:-1);toast(PALS[S.pal][0])}
+ else if(k==='n'||k==='N')stepForm(e.shiftKey?-1:1);
+ else if(k==='ArrowLeft'||k==='ArrowRight'){S.curve=Math.max(-100,Math.min(100,S.curve+(k==='ArrowRight'?5:-5)));save();toast('Colour curve '+curveVal().toFixed(2))}
+ else if(k==='+'||k==='='){S.spd=Math.min(100,S.spd+10);save();toast('Flow speed '+S.spd)}
+ else if(k==='-'||k==='_'){S.spd=Math.max(0,S.spd-10);save();toast('Flow speed '+S.spd)}
+ else if(k==='d'||k==='D')setDive(!S.dive);
+ else if(k==='t'||k==='T')setTour(!S.tour);
+ else if(k==='0')resetView();
+ else if(k==='g'||k==='G')grabB();
+ else if(k==='b'||k==='B')$('bBtn').click();
+ else if(k==='i'||k==='I')$('invBtn').click();
+ else if(k==='m'||k==='M')$('mutBtn').click();
+ else if(k==='s'||k==='S')saveView();
+ else if(k==='Backspace')goBack();
+ else if(k==='q'||k==='Q')soundToggle();
+ else if(k==='h'||k==='H')setUI(S.ui==='hidden'?'dock':'hidden');
+ else if(k==='k'||k==='K'||k==='?'){S.keys=!S.keys;save()}
+ else if(k==='Escape'){if(document.body.classList.contains('open'))closeSheet();else if(S.ui==='hidden')setUI('dock');else hit=false}
+ else hit=false;
+ if(hit){e.preventDefault();syncUI();hideHint()}
+});
+
+// ---------- dive ----------
+let spot=Math.floor(Math.random()*SPOTS.length),hop=0;
+function jump(){
+ if(S.f===0){spot=(spot+1+Math.floor(Math.random()*(SPOTS.length-1)))%SPOTS.length;S.c=[...SPOTS[spot]];S.s=3}
+ else{const f=FORMS[S.f];S.c=[...f.c];S.s=f.s}
+ hop=1;newRiff()}
+
+// ---------- riff generator ----------
+const SCALE=[0,0,3,5,7,7,10,12,15];let pat=[],seed=0;
+function newRiff(){
+ const z=Math.round(Math.log2(FORMS[S.f].s/S.s)),q=S.s*2;
+ seed=(Math.floor(S.c[0]/q*1e3)*73856093)^(Math.floor(S.c[1]/q*1e3)*19349663)^(z*83492791)^(S.reroll*977)^(S.f*4093);
+ const r=rnd(seed);
+ pat=Array.from({length:16},(_,i)=>({g:i===0||r()<.68,n:i===0?0:SCALE[Math.floor(r()*SCALE.length)]+(r()<.18?12:0),a:r()<.28,s:r()<.22}));
+ stepEls.forEach((el,i)=>{el.className=(pat[i].g?(pat[i].a?'a':'g'):'')+(pat[i].g&&pat[i].s?' s':'')});
+ $('riffI').textContent='Riff '+((seed>>>0)%65536).toString(16).toUpperCase().padStart(4,'0');
+ syncUI();
+}
+
+
+const MUSIC={
+ acid:{bpm:128,note:'A squelchy 303 bassline with kick and hats. The filter sweeps with the palette, and resonance rises as you zoom deeper.'},
+ downtempo:{bpm:88,note:'A relaxed beat, a round bass and soft chords, with a bell on the accents. Easy to leave on.'},
+ ambient:{bpm:72,note:'No drums. Slow pads and scattered bells drifting with the picture.'}};
+
+// ---------- audio: SQUELCH's 303 voice, with a simple fallback ----------
+let dly=null,bar=0,ctx,osc,flt,vca,master,noise,v303=null,next=0,si=0,prevSlide=false,sched=0;const q=[];
+async function initAudio(){
+ try{
+  ctx=new (window.AudioContext||window.webkitAudioContext)();ctx.resume().catch(()=>{});
+  master=ctx.createGain();master.gain.value=.7;
+  const comp=ctx.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;master.connect(comp);comp.connect(ctx.destination);
+  {const d=ctx.createDelay(2),fb=ctx.createGain(),lp=ctx.createBiquadFilter(),wet=ctx.createGain();d.delayTime.value=60/S.bpm*.75;fb.gain.value=.38;lp.type='lowpass';lp.frequency.value=2800;wet.gain.value=.35;d.connect(lp);lp.connect(fb);fb.connect(d);lp.connect(wet);wet.connect(master);dly=d}
+  noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const nd=noise.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+  try{
+   if(lightVoice())throw new Error('light voice');
+   await ctx.audioWorklet.addModule('voice303.js');
+   v303=new AudioWorkletNode(ctx,'voice303',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1]});
+   const vg=ctx.createGain();vg.gain.value=.9;v303.connect(vg);vg.connect(master);
+   v303.parameters.get('accent').value=.8;v303.parameters.get('volume').value=.8;
+  }catch(e){
+   v303=null;
+   osc=ctx.createOscillator();osc.type='sawtooth';osc.frequency.value=55;
+   flt=ctx.createBiquadFilter();flt.type='lowpass';flt.frequency.value=400;flt.Q.value=12;
+   const ws=ctx.createWaveShaper();const cu=new Float32Array(1024);for(let i=0;i<1024;i++)cu[i]=Math.tanh((i/511.5-1)*2.4);ws.curve=cu;
+   vca=ctx.createGain();vca.gain.value=0;const vol=ctx.createGain();vol.gain.value=.45;
+   osc.connect(flt);flt.connect(vca);vca.connect(ws);ws.connect(vol);vol.connect(master);osc.start();
+  }
+  S.audioOK=true;setPlay(true);
+ }catch(e){$('riffI').textContent='Audio is not available in this browser'}
+}
+function setPlay(on){
+ if(!ctx)return;S.playing=on;
+ if(on){const go=()=>{next=ctx.currentTime+.06;si=0;prevSlide=false;clearInterval(sched);sched=setInterval(tick,25)};ctx.state==='suspended'?ctx.resume().then(go,go):go()}
+ else{clearInterval(sched);if(v303)v303.port.postMessage({type:'stop'});else{vca.gain.cancelScheduledValues(ctx.currentTime);vca.gain.setTargetAtTime(0,ctx.currentTime,.02)}q.length=0;stepEls.forEach(e=>e.classList.remove('now'))}
+ syncUI();
+}
+function tick(){const dur=60/S.bpm/4;while(next<ctx.currentTime+.12){play(si,next,dur);q.push({t:next,i:si});next+=dur;si=(si+1)%16;if(si===0){bar++;if(S.dive&&++S.bars%2===0)newRiff()}}}
+let off=0;
+// gentle instruments for the calm styles
+function vox(t,f,type,att,dec,vol,cut,wet){const o=ctx.createOscillator(),g=ctx.createGain(),l=ctx.createBiquadFilter();o.type=type;o.frequency.value=f;l.type='lowpass';l.frequency.value=cut;
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+att);g.gain.exponentialRampToValueAtTime(.0004,t+att+dec);o.connect(l);l.connect(g);g.connect(master);if(wet&&dly)g.connect(dly);o.start(t);o.stop(t+att+dec+.05)}
+function hit(t,hp,bp,vol,dec,wet){const n=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();n.buffer=noise;f.type=bp?'bandpass':'highpass';f.frequency.value=hp;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0005,t+dec);n.connect(f);f.connect(g);g.connect(master);if(wet&&dly)g.connect(dly);n.start(t,Math.random()*.5);n.stop(t+dec+.02)}
+function softKick(t){const k=ctx.createOscillator(),g=ctx.createGain();k.frequency.setValueAtTime(110,t);k.frequency.exponentialRampToValueAtTime(45,t+.18);g.gain.setValueAtTime(.55,t);g.gain.exponentialRampToValueAtTime(.001,t+.4);k.connect(g);g.connect(master);k.start(t);k.stop(t+.42)}
+const CHORDS=[[0,3,7],[-4,0,3],[3,7,10],[-2,2,5]];
+function pad(t,ch,len,vol){for(const n of ch){const f=220*2**(n/12);vox(t,f*1.003,'triangle',len*.25,len*.9,vol,1500,true);vox(t,f*.997,'triangle',len*.25,len*.9,vol,1500,false);vox(t,f/2,'sine',len*.3,len*.9,vol*.8,800,false)}}
+function bell(t,f,vol){vox(t,f,'sine',.004,1.6,vol,7000,true);vox(t,f*2.76,'sine',.004,.5,vol*.25,9000,true)}
+function calm(i,t,dur){
+ const s=pat[i],amb=S.music==='ambient',ch=CHORDS[((seed>>>3)+Math.floor(bar/(amb?2:1)))%4];
+ if(amb){
+  if(i===0&&bar%2===0){pad(t,ch,dur*32,.035);vox(t,55*2**(ch[0]/12),'sine',1.5,dur*30,.12,300,false)}
+  if(s.g&&(i%4===0||s.a)&&((seed>>i)&1))bell(t,440*2**((s.n%15)/12),.07);
+ }else{
+  if(i===0)pad(t,ch,dur*16,.028);
+  if(S.beat){if(i===0||i===10)softKick(t);if(i===8)hit(t,1800,true,.14,.14,true);if(i%2===1)hit(t,7000,false,.05,.035,false)}
+  if(s.g&&i%2===0)vox(t,55*2**((s.n%12)/12),'sine',.015,dur*1.8,.32,600,false);
+  if(s.g&&s.a)bell(t,880*2**((s.n%12)/12),.045);
+ }
+}
+function play(i,t,dur){
+ if(S.music!=='acid')return calm(i,t,dur);
+ const s=pat[i];
+ // the palette cycle drives the filter; zoom depth drives resonance
+ const sweep=.5+.5*Math.sin(off*6.28318*2);const depth=Math.log10(FORMS[S.f].s/S.s);
+ if(v303){
+  const P=n=>v303.parameters.get(n);
+  P('cutoff').setValueAtTime(140+1100*sweep,t);P('resonance').setValueAtTime(Math.min(.95,.5+Math.max(0,depth)*.1),t);
+  P('envMod').setValueAtTime(.45+.4*sweep,t);P('decay').setValueAtTime(260+500*(1-sweep),t);
+  const prev=pat[(i+15)%16];
+  if(!s.g)v303.port.postMessage({type:'note',time:t,gate:false});
+  else{v303.port.postMessage({type:'note',time:t,note:33+s.n,gate:true,accent:s.a,slide:prev.g&&prev.s});if(!s.s)v303.port.postMessage({type:'note',time:t+dur*.6,gate:false})}
+ }else{
+  const cut=180+1300*sweep;flt.Q.setValueAtTime(Math.min(26,9+Math.max(0,depth)*3.2),t);
+  if(s.g){const f=55*2**(s.n/12);if(prevSlide)osc.frequency.setTargetAtTime(f,t,.035);else osc.frequency.setValueAtTime(f,t);
+   const acc=s.a?1.5:1;vca.gain.cancelScheduledValues(t);
+   if(!prevSlide){vca.gain.setValueAtTime(0,t);vca.gain.linearRampToValueAtTime(.55*acc,t+.004)}else vca.gain.setValueAtTime(.55*acc,t);
+   vca.gain.setTargetAtTime(0,t+dur*(s.s?1.02:.55),.02);flt.frequency.cancelScheduledValues(t);
+   flt.frequency.setValueAtTime(cut+2600*acc*(.4+.6*sweep),t);flt.frequency.setTargetAtTime(cut,t+.005,s.a?.06:.11);prevSlide=s.s}
+  else prevSlide=false;
+ }
+ if(S.beat){
+  if(i%4===0){const k=ctx.createOscillator(),g=ctx.createGain();k.frequency.setValueAtTime(150,t);k.frequency.exponentialRampToValueAtTime(42,t+.13);g.gain.setValueAtTime(1,t);g.gain.exponentialRampToValueAtTime(.001,t+.32);k.connect(g);g.connect(master);k.start(t);k.stop(t+.34)}
+  if(i%4===2){const n=ctx.createBufferSource(),h=ctx.createBiquadFilter(),g=ctx.createGain();n.buffer=noise;h.type='highpass';h.frequency.value=7000;g.gain.setValueAtTime(.22,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);n.connect(h);h.connect(g);g.connect(master);n.start(t,Math.random()*.5);n.stop(t+.06)}
+ }
+}
+
+
+
+// ---------- Learn: layered lessons, each with a Show me ----------
+const go=(f,c,s,p,extra)=>{HIST.push(view());S.dive=false;setView({f,c,s,p:p||FORMS[f].p});if(extra)extra()};
+const pal=n=>{S.pal=PALS.findIndex(p=>p[0]===n);loadPal();save()};
+const LESSONS=[
+ {t:'What is a fractal?',
+  k:'<p>A fractal is a shape that keeps showing you more detail the closer you look. Often the detail is made of tiny copies of the whole shape. This one is a baby Mandelbrot set, hiding far out on the spiky tail of the big one.</p>',
+  d:'<p>Benoit Mandelbrot coined the word in 1975, from the Latin <i>fractus</i>, meaning broken. Mathematicians had studied strange shapes like these since the late 1800s. Mandelbrot saw that they also describe the rough shapes of nature.</p><p>The key idea is <b>fractal dimension</b>. A line is 1-dimensional and a filled square is 2-dimensional. A fractal can sit in between. Shrink the Koch snowflake curve to a third of its size and you need 4 copies to rebuild it, so its dimension is log 4 / log 3, about 1.26. The Sierpinski triangle needs 3 half-size copies, giving log 3 / log 2, about 1.58.</p>',
+  show:()=>go(0,[-1.7549,0],.045,null,()=>{pal('Aurora');S.anim=true})},
+ {t:'One tiny rule',
+  k:'<p>Every pixel runs the same little game. Take a starting number, multiply it by itself, then add the pixel\'s own spot. Do it again and again. If the number stays small forever, the pixel is inside and painted black. If it runs away, the color says how fast it escaped.</p>',
+  d:'<p>The rule is <code>z → z² + c</code>, where <code>z</code> and <code>c</code> are complex numbers, points on a flat plane. Start at <code>z = 0</code>, with <code>c</code> as the pixel. Once <code>|z|</code> passes 2 it is guaranteed to escape, so the program can stop counting. This app waits until 16 so it can smooth the bands.</p><p>The count of steps before escape is called the escape time. Smooth coloring adds a fraction: <code>n + 1 − log₂(log₂|z|)</code>. That fraction is why the bands here can glide instead of jumping.</p>',
+  show:()=>go(0,[-.6,0],3,null,()=>{pal('Ink and Paper');S.anim=false;S.detail=0})},
+ {t:'Colors that move',
+  k:'<p>Look closely: the picture is not changing at all. Only the paint is. Each band is one count, and the colors slide down the list of counts, so the bands seem to pour inward forever. That trick is the heart of MandleAcid, the 1993 Mac app that inspired this one.</p>',
+  d:'<p>1990s Macs showed 256 colors at once through a lookup table. A program could change the 256 table entries instead of redrawing 100,000 pixels, so the whole screen shifted color in an instant. That is called palette cycling or color cycling.</p><p>It reads as zooming because the bands are <b>level sets</b>: rings of equal escape time that crowd closer together near the edge of the set. Shift colors from ring to ring and your eye follows them toward the boundary, like falling in. Press R to fall the other way.</p>',
+  show:()=>go(0,[-.7436439,.1318259],.02,null,()=>{pal('Wormhole');S.anim=true;S.dir=1;S.spd=Math.max(S.spd,60)})},
+ {t:'Every point has a Julia set',
+  k:'<p>Each point of the Mandelbrot set has its own partner picture, called a Julia set. Pick a point inside and its Julia set is one connected piece. Pick a point outside and it shatters into dust. Long-press or Alt-click anywhere on the Mandelbrot to make your own.</p>',
+  d:'<p>Gaston Julia and Pierre Fatou studied these sets around 1918, with no computers to draw them. Their Julia sets use the same rule <code>z → z² + c</code>, but now <code>c</code> stays fixed and each pixel is the starting <code>z</code>.</p><p>The Mandelbrot set is exactly the map of which <code>c</code> values give a connected Julia set. Mathematicians call it the connectedness locus. The shape here is the Douady rabbit, from <code>c ≈ −0.123 + 0.745i</code>.</p>',
+  show:()=>go(1,[0,0],2.8,[-.123,.745],()=>{pal('Dusk');S.anim=true})},
+ {t:'Fractals all around you',
+  k:'<ul><li>Ferns, trees and Romanesco broccoli, made of smaller copies of themselves</li><li>Rivers, lightning and cracks in mud, branching again and again</li><li>Coastlines and mountains, rough at every size</li><li>Your own lungs and blood vessels</li></ul><p>This Julia set branches like lightning or a river seen from above.</p>',
+  d:'<p><b>The coastline paradox.</b> Measure a coast with a shorter ruler and you get a longer answer, because the ruler now follows smaller wiggles. Lewis Richardson measured this, and in 1967 Mandelbrot read his data as a dimension: about 1.25 for the rough west coast of Britain, and 1.02 for the smooth coast of South Africa.</p><p><b>Lungs.</b> Your airways split about 23 times and end in roughly 300 million tiny air sacs. Branching lets 70 to 140 square meters of surface fold into a few liters of chest. Blood vessels branch the same way to reach every cell.</p><p>Natural fractals stop at some size, since atoms are not infinitely small. Mathematical ones never stop.</p>',
+  show:()=>go(1,[0,0],3.2,[0,1],()=>{pal('Moss');S.anim=true})},
+ {t:'Movies, games and phones',
+  k:'<p>Computers use fractal rules to invent mountains, clouds and whole planets, so artists do not have to draw every rock. Many phones also have antennas shaped like fractals, which lets one small antenna hear many radio channels.</p>',
+  d:'<p>In 1980 Loren Carpenter, then at Boeing, showed <i>Vol Libre</i> at the SIGGRAPH conference: a two-minute flight over mountains generated with fractals. Lucasfilm hired him, and his software made the fractal planet in the Genesis sequence of <i>Star Trek II</i>. Game worlds still grow terrain the same way, by splitting shapes and nudging each midpoint by a random amount that shrinks at every level.</p><p>Radio astronomer Nathan Cohen built the first fractal antennas starting in 1988. A self-similar shape resonates at several sizes at once, so it works on several frequencies in a tiny space.</p>',
+  show:()=>go(2,[0,0],7,[1,.4],()=>{pal('Ember');S.anim=true})},
+ {t:'Chaos: tiny changes, big differences',
+  k:'<p>Sometimes a rule settles into a calm rhythm, and sometimes it goes wild, and a tiny nudge can flip it from one to the other. This Lyapunov picture is a map of that: the colored ribbons are calm, and the black areas are chaos.</p>',
+  d:'<p>The rule is the logistic map, <code>x → r·x·(1 − x)</code>, a simple model of a population that grows but runs out of food. Here <code>r</code> takes turns between two values: the pixel\'s x-coordinate, then its y-coordinate (the AB pattern).</p><p>The Lyapunov exponent λ averages <code>log|r(1 − 2x)|</code> over many steps. It measures how fast two almost-equal starting points drift apart. Negative λ means they come together (stable, colored). Positive λ means they fly apart (chaos, black).</p>',
+  show:()=>go(10,[3.4,3.25],1.1,null,()=>{pal('Viridis');S.anim=true})},
+ {t:'Why mathematicians care',
+  k:'<p>Fractals proved that a rule short enough to fit on a sticky note can make endless complexity. They gave scientists a way to measure rough things, from coastlines to heartbeats, that ordinary geometry called too messy.</p>',
+  d:'<p>The edge of the Mandelbrot set is as wiggly as a curve can possibly be. In 1998 Mitsuhiro Shishikura proved that its boundary has dimension 2, the same as a filled-in plane, confirming a guess by Mandelbrot and John Milnor.</p><p>This picture shows Newton\'s method, the classic way computers find roots of equations, here for <code>z³ = 1</code>. Each color is the answer a starting point ends up at. Near the edges the answer depends chaotically on where you start, and every edge point touches all three colors at once. So a practical tool hides a fractal.</p>',
+  show:()=>go(9,[0,0],3,null,()=>{pal('Pastel Dawn');S.anim=true})},
+ {t:'How deep can we go?',
+  k:'<p>The Mandelbrot set never runs out of detail, so you could zoom forever. Your screen runs out first. Dive keeps falling until the numbers get too small for the graphics chip, then jumps somewhere new.</p>',
+  d:'<p>The graphics chip uses 32-bit floating-point numbers, which keep about 7 significant digits. Past about 100,000× zoom, neighboring pixels round to the same number and the picture turns blocky.</p><p>Deep-zoom programs switch to arbitrary-precision arithmetic, and use a trick called perturbation: compute one point very precisely, then describe the pixels around it as small differences from it. Explorers have zoomed past 10<sup>1000</sup>×, and the detail keeps coming.</p>',
+  show:()=>{if(S.f!==0){S.f=0;S.p=[0,0]}jump();setDive(true);pal('Ocean');S.anim=true}}
+];
+
+
+let li=0;
+function renderLesson(){
+ const L=LESSONS[li];
+ $('lCount').textContent='Lesson '+(li+1)+' of '+LESSONS.length;$('lTitle').textContent=L.t;$('lBody').innerHTML=L.k;$('lDeepBody').innerHTML=L.d;
+ $('lDots').innerHTML=LESSONS.map((x,i)=>`<button data-l="${i}" class="${i===li?'on':''}" aria-label="Lesson ${i+1}: ${x.t}"></button>`).join('');
+ $('lPrev').disabled=li===0;$('lNext').textContent=li===LESSONS.length-1?'Start over':'Next';$('sb').scrollTop=0;
+}
+$('lShow').onclick=()=>{LESSONS[li].show();save();syncUI();toast(LESSONS[li].t)};
+$('lPrev').onclick=()=>{if(li>0){li--;renderLesson()}};
+$('lNext').onclick=()=>{li=(li+1)%LESSONS.length;renderLesson()};
+$('lDots').addEventListener('click',e=>{const b=e.target.closest('[data-l]');if(b){li=+b.dataset.l;renderLesson()}});
+
+// ---------- keeping something good on screen ----------
+let boring=0,lastProbe=0,lastGood=null,glide=null,rescueTried=false;
+let aim=null,diveOut=false,outFloor=false,zv=0,pvs=[0,0];
+function probe(){
+ compute(pfb,PW,PH);gl.readPixels(0,0,PW,PH,gl.RGBA,gl.UNSIGNED_BYTE,pbuf);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ // only look at the part of the screen nobody's controls are covering
+ const sx=PW/innerWidth,sy=PH/innerHeight,x0=Math.max(1,Math.floor(vis.x0*sx)),x1=Math.min(PW-1,Math.ceil(vis.x1*sx)),yb=Math.max(1,Math.floor(PH-vis.y1*sy)),yt=Math.min(PH-1,Math.ceil(PH-vis.y0*sy));
+ const mx=(x0+x1)/2,my=(yb+yt)/2,sg=PH*.42,thr=2+2*S.dens;
+ let n=0,dark=0,busy=0,sw=0,swx=0,swy=0;
+ const wd=(a,b)=>{const d=Math.abs(a-b);return Math.min(d,254-d)};
+ for(let y=yb;y<yt;y++)for(let x=x0;x<x1;x++){
+  const i=(y*PW+x)*4;n++;if(pbuf[i]===0){dark++;continue}
+  const r=i+4,u=i+PW*4;let d=Math.max(pbuf[r]===0?40:wd(pbuf[i],pbuf[r]),pbuf[u]===0?40:wd(pbuf[i],pbuf[u]));
+  if(d>thr){busy++;const w=d*Math.exp(-((x-mx)**2+(y-my)**2)/(2*sg*sg));sw+=w;swx+=w*x;swy+=w*y}
+ }
+ return {flat:dark>=n*.92||busy<Math.max(4,n*.004),tx:sw?swx/sw:null,ty:sw?swy/sw:null};
+}
+function glideTo(v,dur){glide={from:view(),to:v,t0:performance.now(),dur:dur||1600};boring=-3;$('rescue').classList.remove('on')}
+function rescue(auto){
+ if(lastGood&&lastGood.f===S.f&&!rescueTried){rescueTried=true;HIST.push(view());glideTo({...lastGood,s:Math.min(FORMS[S.f].s,lastGood.s*3)});toast(auto?'Backing out to the good stuff':'Back to the good stuff');return}
+ rescueTried=false;
+ const same=PRESETS.filter(p=>p.f===S.f),p=same.length?same[Math.floor(Math.random()*same.length)]:null;HIST.push(view());
+ if(p)setView({f:p.f,c:p.c,s:p.s,p:p.p||FORMS[p.f].p});else{const f=FORMS[S.f];setView({f:S.f,c:f.c,s:f.s,p:f.p})}
+ hop=1;toast('Somewhere better');
+}
+$('rescueBtn').onclick=()=>rescue(false);$('rescueX').onclick=()=>{$('rescue').classList.remove('on');boring=-30};
+function look(){
+ const r=probe();
+ if(S.dive){
+  if(r.tx!=null&&!r.flat){const w=glToWorld(r.tx/PW*W,r.ty/PH*H);aim=aim?[aim[0]+(w[0]-aim[0])*.35,aim[1]+(w[1]-aim[1])*.35]:w}
+  if(r.flat&&!diveOut){diveOut=true;aim=null}
+  else if(!r.flat&&diveOut&&!outFloor)diveOut=false;
+  return;
+ }
+ if(glide)return;
+ if(!r.flat){lastGood=view();rescueTried=false;if(boring>0){boring=0;$('rescue').classList.remove('on')}return}
+ if(ptrs.size)return;
+ boring++;if(boring>=2)$('rescue').classList.add('on');if(S.auto&&boring>=4)rescue(true);
+}
+
+// ---------- render loop ----------
+let flash=0,last=performance.now(),cur=-1;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function frame(now){
+ const raw=(now-last)/1000,dt=Math.min(.05,raw);last=now;
+ if(S.anim)off=(off+S.dir*dt*S.spd/100*(reduce?.04:.25)+1)%1;
+ if(ctx&&S.playing){
+  while(q.length&&q[0].t<=ctx.currentTime){const e=q.shift();
+   if(cur>=0)stepEls[cur].classList.remove('now');cur=e.i;stepEls[cur].classList.add('now');
+   const s=pat[e.i],fk=S.music==='acid'?1:.3;if(s.g)flash=Math.max(flash,(s.a?1:.45)*fk);if(S.beat&&S.music==='acid'&&e.i%4===0)flash=Math.max(flash,.7)}
+ }
+ flash*=Math.pow(.02,dt*(reduce?6:2.5));
+ if(S.tour&&!ptrs.size&&now-tourT>40000){tourT=now;tourStep()}
+ if(glide){const k=Math.min(1,(now-glide.t0)/glide.dur),e2=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2,a=glide.from,b=glide.to;
+  S.c=[a.c[0]+(b.c[0]-a.c[0])*e2,a.c[1]+(b.c[1]-a.c[1])*e2];S.s=Math.exp(Math.log(a.s)+(Math.log(b.s)-Math.log(a.s))*e2);
+  if(k>=1){glide=null;newRiff()}}
+ // fly in: eased zoom speed and eased drift toward the detail, measured in screens per second
+ if(S.dive&&!ptrs.size&&!glide){
+  const zT=diveOut?1.4:-(reduce?.2:.55);zv+=(zT-zv)*Math.min(1,dt*.9);S.s*=Math.pow(2,zv*dt);
+  let tx=0,ty=0;if(aim){tx=(aim[0]-S.c[0])/S.s*.8;ty=(aim[1]-S.c[1])/S.s*.8;const m=Math.hypot(tx,ty),cap=.16;if(m>cap){tx*=cap/m;ty*=cap/m}}
+  const kk=Math.min(1,dt*1.6);pvs[0]+=(tx-pvs[0])*kk;pvs[1]+=(ty-pvs[1])*kk;S.c[0]+=pvs[0]*S.s*dt;S.c[1]+=pvs[1]*S.s*dt;
+  if(S.s<2.5e-5&&!diveOut){diveOut=true;outFloor=true;aim=null;toast('Deepest point. Floating back up.')}
+  if(outFloor&&S.s>=FORMS[S.f].s/8){outFloor=false;diveOut=false}
+  if(S.s>FORMS[S.f].s*1.5){S.s=FORMS[S.f].s*1.5;diveOut=false;outFloor=false}
+ }
+ if(hop>0){flash=Math.max(flash,hop);hop=0}
+ // keep the picture centred in the part of the screen the controls leave visible
+ const tX=((vis.x0+vis.x1)/2-innerWidth/2)*dpr,tY=(innerHeight/2-(vis.y0+vis.y1)/2)*dpr,ee=1-Math.pow(.002,dt);shX+=(tX-shX)*ee;shY+=(tY-shY)*ee;
+ if(glOK&&cTex)render(now,raw);
+ if(S.dive&&now-lastDepth>400){lastDepth=now;$('depthI').textContent=depthText()}
+ requestAnimationFrame(frame);
+}
+let lastDepth=0;
+let P0={};
+function params(){
+ const B=S.B&&S.bOn?S.B:view(),bOn=!!(S.B&&S.bOn),depth=Math.log10(FORMS[S.f].s/S.s),depthB=bOn?Math.log10(FORMS[B.f].s/B.s):0;
+ const cap=S.quality==='high'?900:Math.round(350+550*Math.min(1,rs*mf));
+ return {B,bOn,mi:Math.min(cap,Math.max(150,150+Math.max(depth,depthB)*110)),lg:PALS[S.pal][2]==='acid'?0:1};
+}
+function compute(fb,w,h){
+ const q=P0,B=q.B;
+ gl.useProgram(prC);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,w,h);
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,palTex);
+ gl.uniform2f(U.res,w,h);gl.uniform2f(U.shf,shX*w/W,shY*h/H);
+ gl.uniform2f(U.cA,S.c[0],S.c[1]);gl.uniform2f(U.pA,S.p[0],S.p[1]);gl.uniform1f(U.sA,S.s);gl.uniform1f(U.fA,S.f);
+ gl.uniform2f(U.cB,B.c[0],B.c[1]);gl.uniform2f(U.pB,B.p[0],B.p[1]);gl.uniform1f(U.sB,B.s);gl.uniform1f(U.fB,B.f);
+ gl.uniform1f(U.maxIt,q.mi);gl.uniform1f(U.lg,q.lg);gl.uniform1f(U.dens,S.dens);gl.uniform1f(U.curve,curveVal());gl.uniform1f(U.detail,S.detail);
+ gl.uniform1f(U.bOn,q.bOn?1:0);gl.uniform1f(U.inv,S.inv?1:0);gl.uniform1f(U.mut,S.mut&&q.bOn?1:0);
+ gl.drawArrays(gl.TRIANGLES,0,3);
+}
+let perfN=0,perfSum=0,perfT=0,idleN=0,idleSum=0,stillAt=0;
+function render(now,raw){
+ P0=params();const q=P0,B=q.B;
+ const key=[S.c[0],S.c[1],S.s,S.f,S.p[0],S.p[1],q.bOn?[B.c[0],B.c[1],B.s,B.f,B.p[0],B.p[1]].join():0,S.inv,S.mut,S.detail,S.curve,S.dens,q.lg,q.mi,TW,TH,Math.round(shX*2),Math.round(shY*2)].join();
+ if(key!==lastKey){lastKey=key;lastChange=now}
+ const still=now-lastChange>200;let computed=false;var stillNow=still;
+ // the heavy maths only runs when the view changes; a sharp pass follows once it settles
+ if(key!==drawnKey||(still&&drawnFrac<1)){const fr=still?1:mf;cw=Math.max(1,Math.round(TW*fr));ch=Math.max(1,Math.round(TH*fr));compute(cFb,cw,ch);drawnKey=key;drawnFrac=fr;computed=true;needDraw=true}
+ if(pfb&&now-lastProbe>(S.dive?250:800)){lastProbe=now;look()}
+ if(needDraw||S.anim||flash>.003){
+  gl.useProgram(prD);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,palTex);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,cTex);gl.activeTexture(gl.TEXTURE0);
+  gl.uniform1i(UC.pal,0);gl.uniform1i(UC.cache,1);gl.uniform2f(UC.res,W,H);gl.uniform2f(UC.csz,cw,ch);gl.uniform2f(UC.tsz,TW,TH);
+  gl.uniform1f(UC.off,off);gl.uniform1f(UC.flash,reduce?0:flash);gl.drawArrays(gl.TRIANGLES,0,3);needDraw=false;
+ }
+ // automatic quality, three dials: motion sharpness (mf) from moving frames, still sharpness (rs) from the one-off
+ // sharp redraw after the view settles, and canvas scale (cs) from plain recolour frames
+ if(S.quality==='auto'&&raw<1){
+  if(stillAt){if(raw>.35&&rs>.35){rs=Math.max(.35,rs*.8);makeTargets();save()}else if(raw<.09&&rs<1){rs=Math.min(1,rs*1.1);makeTargets();save()}stillAt=0}
+  if(computed&&!stillNow){perfN++;perfSum+=raw}else if(!computed){idleN++;idleSum+=raw}
+  if(computed&&drawnFrac===1&&stillNow)stillAt=now;
+  if(now-perfT>1500){
+   if(perfN>=6){const a=perfSum/perfN;if(a>.034)mf=Math.max(.25,mf*.85);else if(a<.02)mf=Math.min(1,mf*1.1)}
+   if(idleN>=20&&idleSum/idleN>.03&&cs>.5){cs=Math.max(.5,cs-.25);resize()}
+   perfN=perfSum=idleN=idleSum=0;perfT=now;$('qInfo').textContent=qText()}
+ }
+}
+function qText(){return 'Drawing at '+Math.round(rs*cs*100)+'% sharpness'+(mf<1?', '+Math.round(rs*cs*mf*100)+'% while moving':'')}
+function setQuality(qm){S.quality=qm;if(qm==='high'){rs=1;mf=1;cs=1}else if(qm==='low'){rs=.6;mf=.65;cs=.75}else{const slow=slowDevice();rs=S.rsL||(slow?.7:1);mf=slow?.5:1;cs=slow?.75:1}save();resize();syncUI();$('qInfo').textContent=qText()}
+function slowDevice(){const ua=navigator.userAgent||'';return (navigator.deviceMemory&&navigator.deviceMemory<=2)||/Linux (armv7|aarch64|arm)/i.test(ua)&&!/Android/i.test(ua)}
+$('goBtn').onclick=()=>{$('start').classList.add('gone');initAudio();firstRun()};
+$('silentBtn').onclick=()=>{$('start').classList.add('gone');firstRun()};
+function firstRun(){if(!S.seen){setTimeout(()=>$('hint').classList.add('on'),900);setTimeout(hideHint,10000)}}
+if(location.hash==='#kiosk'){$('start').classList.add('gone');S.seen=true;S.ui='hidden';document.body.dataset.ui='hidden';S.tour=true;tourT=performance.now()-30000}
+setQuality(S.quality);loadPal();HIST.push(view());showView('home');if(precNote)setTimeout(()=>toast(precNote),2500);syncUI();newRiff();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
