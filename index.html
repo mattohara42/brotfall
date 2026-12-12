@@ -259,7 +259,7 @@ details.acc>summary small{flex:1;color:var(--dim);font-weight:500;font-size:13px
     <p class="note" id="qInfo"></p>
     <div class="tog"><span>Show keyboard shortcuts<small>A small list in the top corner</small></span><button class="b" id="keysBtn">Off</button></div>
     <div class="tog"><span>Hide all controls<small>Bring them back with the corner button or H</small></span><button class="b" id="hideBtn2">Hide</button></div>
-    <p class="note">Kiosk or screensaver: add <code>#kiosk</code> to the address. It starts quietly with the controls hidden and the Tour running.</p>
+    <p class="note">Kiosk or screensaver: add <code>#kiosk</code> to the address. It starts with the controls hidden and the Tour running. For music, use <code>#kiosk=acid</code>, <code>#kiosk=downtempo</code> or <code>#kiosk=ambient</code>.</p>
     <div class="keylist"><b>Space</b><span>play or pause</span><b>R</b><span>reverse</span><b>C · ↑ ↓</b><span>colours</span><b>N</b><span>next fractal (Shift for previous)</span><b>+ −</b><span>flow speed</span><b>← →</b><span>colour curve</span><b>D · T</b><span>fly in, tour</span><b>0</b><span>reset view</span><b>G B I M</b><span>grab B, layer B, invert, mutate</span><b>S · ⌫</b><span>save view, go back</span><b>Q</b><span>sound on or off</span><b>H · K</b><span>hide controls, key hints</span><b>A · F</b><span>animate, freeze (the 1993 keys)</span></div>
    </div></details>
   </div>
@@ -646,13 +646,18 @@ let tourT=0,tourN=0;
 function setTour(on){S.tour=on;if(on){S.dive=false;tourT=performance.now()-36000}syncUI();toast(on?'Touring. Sit back.':'Tour off')}
 $('tTour').onclick=()=>setTour(!S.tour);
 function tourStep(){
- tourN++;const calm=PALS.map((p,i)=>i).filter(i=>PALS[i][2]==='calm');
+ tourN++;const calm=PALS.map((p,i)=>i).filter(i=>S.music==='acid'&&S.playing?PALS[i][2]!=='mine':PALS[i][2]==='calm');
  const pool=PRESETS.filter(p=>tourN%3?p.f===S.f:p.f!==S.f),p=(pool.length?pool:PRESETS)[Math.floor(Math.random()*(pool.length||PRESETS.length))];
  S.pal=calm[Math.floor(Math.random()*calm.length)];loadPal();
  const to={f:p.f,c:p.c,s:p.s,p:p.p||FORMS[p.f].p};
+ // every other stop, blend in a second place as layer B
+ if(tourN%2===0){const o=PRESETS.filter(x=>x!==p),b=o[Math.floor(Math.random()*o.length)];S.B={f:b.f,c:b.c,s:b.s,p:b.p||FORMS[b.f].p};S.bOn=true;S.inv=Math.random()<.3;S.mut=Math.random()<.35}
+ else{S.bOn=false;S.mut=false;S.inv=false}
+ aim=null;diveOut=false;outFloor=false;zv=0;pvs=[0,0];
  if(p.f===S.f&&JSON.stringify(to.p)===JSON.stringify(S.p)){HIST.push(view());glideTo(to,6000)}else{HIST.push(view());setView(to);hop=.6}
  syncUI();
 }
+const flying=()=>S.dive||S.tour;
 
 // ---------- keys ----------
 addEventListener('keydown',e=>{
@@ -742,7 +747,7 @@ function setPlay(on){
  else{clearInterval(sched);if(v303)v303.port.postMessage({type:'stop'});else{vca.gain.cancelScheduledValues(ctx.currentTime);vca.gain.setTargetAtTime(0,ctx.currentTime,.02)}q.length=0;stepEls.forEach(e=>e.classList.remove('now'))}
  syncUI();
 }
-function tick(){const dur=60/S.bpm/4;while(next<ctx.currentTime+.12){play(si,next,dur);q.push({t:next,i:si});next+=dur;si=(si+1)%16;if(si===0){bar++;if(S.dive&&++S.bars%2===0)newRiff()}}}
+function tick(){const dur=60/S.bpm/4;while(next<ctx.currentTime+.12){play(si,next,dur);q.push({t:next,i:si});next+=dur;si=(si+1)%16;if(si===0){bar++;if(flying()&&++S.bars%2===0)newRiff()}}}
 let off=0;
 // gentle instruments for the calm styles
 function vox(t,f,type,att,dec,vol,cut,wet){const o=ctx.createOscillator(),g=ctx.createGain(),l=ctx.createBiquadFilter();o.type=type;o.frequency.value=f;l.type='lowpass';l.frequency.value=cut;
@@ -876,7 +881,8 @@ function rescue(auto){
 $('rescueBtn').onclick=()=>rescue(false);$('rescueX').onclick=()=>{$('rescue').classList.remove('on');boring=-30};
 function look(){
  const r=probe();
- if(S.dive){
+ if(flying()){
+  if(S.tour&&r.flat){if(S.bOn){S.bOn=false;S.mut=false;S.inv=false;syncUI();return}if(performance.now()-tourT>8000){tourT=performance.now();tourStep();return}}
   if(r.tx!=null&&!r.flat){const w=glToWorld(r.tx/PW*W,r.ty/PH*H);aim=aim?[aim[0]+(w[0]-aim[0])*.35,aim[1]+(w[1]-aim[1])*.35]:w}
   if(r.flat&&!diveOut){diveOut=true;aim=null}
   else if(!r.flat&&diveOut&&!outFloor)diveOut=false;
@@ -905,8 +911,8 @@ function frame(now){
   S.c=[a.c[0]+(b.c[0]-a.c[0])*e2,a.c[1]+(b.c[1]-a.c[1])*e2];S.s=Math.exp(Math.log(a.s)+(Math.log(b.s)-Math.log(a.s))*e2);
   if(k>=1){glide=null;newRiff()}}
  // fly in: eased zoom speed and eased drift toward the detail, measured in screens per second
- if(S.dive&&!ptrs.size&&!glide){
-  const zT=diveOut?1.4:-(reduce?.2:.55);zv+=(zT-zv)*Math.min(1,dt*.9);S.s*=Math.pow(2,zv*dt);
+ if(flying()&&!ptrs.size&&!glide){
+  const zT=diveOut?1.4:-(reduce?.2:S.tour?.3:.55);zv+=(zT-zv)*Math.min(1,dt*.9);S.s*=Math.pow(2,zv*dt);
   let tx=0,ty=0;if(aim){tx=(aim[0]-S.c[0])/S.s*.8;ty=(aim[1]-S.c[1])/S.s*.8;const m=Math.hypot(tx,ty),cap=.16;if(m>cap){tx*=cap/m;ty*=cap/m}}
   const kk=Math.min(1,dt*1.6);pvs[0]+=(tx-pvs[0])*kk;pvs[1]+=(ty-pvs[1])*kk;S.c[0]+=pvs[0]*S.s*dt;S.c[1]+=pvs[1]*S.s*dt;
   if(S.s<2.5e-5&&!diveOut){diveOut=true;outFloor=true;aim=null;toast('Deepest point. Floating back up.')}
@@ -946,7 +952,7 @@ function render(now,raw){
  const still=now-lastChange>200;let computed=false;var stillNow=still;
  // the heavy maths only runs when the view changes; a sharp pass follows once it settles
  if(key!==drawnKey||(still&&drawnFrac<1)){const fr=still?1:mf;cw=Math.max(1,Math.round(TW*fr));ch=Math.max(1,Math.round(TH*fr));compute(cFb,cw,ch);drawnKey=key;drawnFrac=fr;computed=true;needDraw=true}
- if(pfb&&now-lastProbe>(S.dive?250:800)){lastProbe=now;look()}
+ if(pfb&&now-lastProbe>(flying()?250:800)){lastProbe=now;look()}
  if(needDraw||S.anim||flash>.003){
   gl.useProgram(prD);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,palTex);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,cTex);gl.activeTexture(gl.TEXTURE0);
@@ -971,7 +977,12 @@ function slowDevice(){const ua=navigator.userAgent||'';return (navigator.deviceM
 $('goBtn').onclick=()=>{$('start').classList.add('gone');initAudio();firstRun()};
 $('silentBtn').onclick=()=>{$('start').classList.add('gone');firstRun()};
 function firstRun(){if(!S.seen){setTimeout(()=>$('hint').classList.add('on'),900);setTimeout(hideHint,10000)}}
-if(location.hash==='#kiosk'){$('start').classList.add('gone');S.seen=true;S.ui='hidden';document.body.dataset.ui='hidden';S.tour=true;tourT=performance.now()-30000}
+const kiosk=location.hash.match(/^#kiosk(?:=(acid|downtempo|ambient))?$/);
+if(kiosk){$('start').classList.add('gone');S.seen=true;S.ui='hidden';document.body.dataset.ui='hidden';S.tour=true;tourT=performance.now()-40000;
+ if(kiosk[1]){S.music=kiosk[1];S.bpm=MUSIC[kiosk[1]].bpm;initAudio();
+  // browsers may hold sound until the first touch or key press
+  const wake=()=>{if(ctx&&ctx.state==='suspended')ctx.resume();removeEventListener('pointerdown',wake);removeEventListener('keydown',wake)};
+  addEventListener('pointerdown',wake);addEventListener('keydown',wake)}}
 setQuality(S.quality);loadPal();HIST.push(view());showView('home');if(precNote)setTimeout(()=>toast(precNote),2500);syncUI();newRiff();requestAnimationFrame(frame);
 }
 </script>

@@ -8,7 +8,7 @@ Brotfall is a browser toy inspired by MandleAcid (1993) and the Mac fractal shar
 
 The dock at the bottom does the main things: play or pause, reverse, change colours and change fractal. **More** holds presets, music (acid house, downtempo, ambient), Learn, Fly in and Tour. **All settings** holds everything else.
 
-Add `#kiosk` to the address for a wall display or screensaver. It starts quietly with the controls hidden and the Tour running.
+Add `#kiosk` to the address for a wall display or screensaver. It starts with the controls hidden and the Tour running: a slow fly-in that moves to a new place every 40 seconds (sooner if the view goes blank), changes colours at every stop, changes fractal every third stop and blends in a second view on every other stop. For music, use `#kiosk=acid`, `#kiosk=downtempo` or `#kiosk=ambient`. Some browsers hold the sound until the first tap or key press. On a Pi, launch Chromium with `--autoplay-policy=no-user-gesture-required` to skip that.
 
 ## How it stays light
 
