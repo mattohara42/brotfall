@@ -367,7 +367,7 @@ const PALS=[
 
 
 // ---------- state ----------
-const S={quality:'auto',rsL:0,voice:'auto',tour:false,dens:3,music:'acid',palName:'Aurora',custom:null,f:0,c:[-.6,0],s:3,p:[0,0],B:null,bOn:false,inv:false,mut:false,pal:0,spd:40,anim:true,dir:1,curve:0,detail:0,bpm:128,beat:true,playing:false,audioOK:false,dive:false,bars:0,reroll:0,ui:'dock',keys:false,auto:true,seen:false,pulse:'gentle',bg:'off',caps:true,vig:false,reuse:true};
+const S={quality:'auto',rsL:0,voice:'auto',tour:false,dens:3,music:'acid',palName:'Aurora',custom:null,f:0,c:[-.6,0],s:3,p:[0,0],B:null,bOn:false,inv:false,mut:false,pal:0,spd:40,anim:true,dir:1,curve:0,detail:0,bpm:128,beat:true,playing:false,audioOK:false,dive:false,bars:0,reroll:0,ui:'dock',keys:false,auto:true,seen:false,pulse:'gentle',bg:'off',caps:true,vig:false,reuse:true,bla:true};
 const LS=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
 const SV=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 {const s=LS('mandleAcid');if(s){for(const k of['palName','bpm','spd','beat','curve','detail','keys','auto','dens','music','custom','seen','quality','rsL','voice','pulse','bg','caps','vig','reuse'])if(s[k]!=null)S[k]=s[k]}
@@ -475,25 +475,61 @@ vec2 dstep(int F,vec2 z,vec2 d){
  if(F==14)t.y*=sign(z.x*z.y);
  return t;
 }
+// iteration skipping tables: entry e holds A (4 floats), B (4), radius r, as 9 texels from texel 9e
+uniform sampler2D blaT;uniform float blaH,blaNA,blaNC,blaOn,blaCapA,blaCapC,blaOffC;
+// sizes of tiny vectors without squaring them: at 1e-20, x*x is 1e-40, which graphics chips flush to zero
+float mx(vec2 v){return max(abs(v.x),abs(v.y));}
+float blaF(float t){float y=floor(t/1024.),x=t-y*1024.;return dec(texture2D(blaT,vec2((x+.5)/1024.,(y+.5)/blaH)));}
+vec2 m2v(vec4 a,vec2 v){return vec2(a.x*v.x+a.y*v.y,a.z*v.x+a.w*v.y);}
 float unres=0.;
 float escDeep(vec2 q){
  int F=int(fA+.5);bool jul=F==1,inside=false,gone=false;
  vec2 d0=(q+dRef)*sA,dc=jul?vec2(0.):d0,dz=jul?d0:vec2(0.);
  if(F==11||F==14)dc.y=-dc.y;
  vec2 Z=refZ(0.,0.),z=Z+dz,der=jul?vec2(sA,0.):vec2(0.),dd=vec2(1.,0.);
- float m=0.,oc=0.,len=refLen,n=0.,m2=dot(z,z),trap=1e9,de=0.;
+ float m=0.,oc=0.,len=refLen,n=0.,m2=dot(z,z),trap=1e9,de=0.,bTry=0.,bBack=1.,bFail=0.,bHit=0.;
  for(int i=0;i<3000;i++){
   if(n>=maxIt)break;
+  // try the longest skip that starts here and is still accurate for this small a difference.
+  // Radii only shrink as skips get longer, so a binary search over the lengths allowed here needs at most 4 lookups;
+  // after a miss, wait 1, 2, 4 ... steps before looking again (reset by a skip or a rebase).
+  float L=0.;
+  if(blaOn>.5&&m>.5&&m>=bTry){float dzl=1.415*mx(dz),mm=m-1.,nl=oc>.5?blaNC:blaNA;
+   float base0=oc>.5?blaOffC:0.,cap=oc>.5?blaCapC:blaCapA,lo=0.,hi=0.;
+   // the shortest skip first: one lookup, and if it fails, no longer one can work here
+   if(mod(mm,2.)<.5&&nl>.5&&m+2.<=len-1.&&dzl<blaF((base0+mm*.5)*9.+8.)){
+    lo=1.;float Lh=2.;
+    for(int jj=1;jj<12;jj++){float j=float(jj+1),Lj=Lh*2.;if(j>nl||mod(mm,Lj)>.5||m+Lj>len-1.)break;hi=j;Lh=Lj;}
+    for(int b=0;b<4;b++){if(lo>=hi)break;float mid=ceil((lo+hi)*.5),Lm=floor(exp2(mid)+.5);
+     if(dzl<blaF((base0+(mid-1.)*cap+mm/Lm)*9.+8.))lo=mid;else hi=mid-1.;}
+   }
+   if(lo>.5){float Lm=floor(exp2(lo)+.5),t=(base0+(lo-1.)*cap+mm/Lm)*9.;
+    vec4 A=vec4(blaF(t),blaF(t+1.),blaF(t+2.),blaF(t+3.)),B=vec4(blaF(t+4.),blaF(t+5.),blaF(t+6.),blaF(t+7.));
+    vec2 nz=m2v(A,dz)+m2v(B,dc);
+    if(!(mx(nz)<1e-35&&mx(dz)>0.)){
+     dz=nz;if(detail>1.5)der=m2v(A,der)+m2v(B,vec2(jul?0.:sA,0.));
+     dd=m2v(A,dd);float a=dot(dd,dd);if(a>1e20){dd*=1e-10;de+=1.;}else if(a<1e-20){if(de<.5)inside=true;else{dd*=1e10;de-=1.;}}
+     L=Lm;bBack=1.;bHit+=1.;}
+   }
+   // chaotic dust, where nothing ever skips: stop paying for lookups
+   if(L<.5){bTry=m+bBack;bBack=min(bBack*2.,8.);bFail+=1.;if(bFail>24.&&bHit<.5)bTry=1e9;}
+  }
+  if(inside)break;
+  if(L>.5){m+=L;n+=L-1.;}
+  else{
   if(detail>1.5)der=dstep(F,z,der)+vec2(jul?0.:sA,0.);
   // inside a minibrot (or a Julia set's inside) the orbit settles into a cycle and d(z)/d(z0) shrinks towards 0: stop early.
   // de counts factors of 1e10 so the running product neither overflows nor underflows.
   if(n>0.){dd=2.*cm(z,dd);float a=dot(dd,dd);if(a>1e20){dd*=1e-10;de+=1.;}else if(a<1e-20){if(de<.5){inside=true;break;}dd*=1e10;de-=1.;}}
   dz=pstep(F,Z,dz)+dc;m+=1.;
+  }
   Z=refZ(m,oc);z=Z+dz;m2=dot(z,z);
   trap=min(trap,min(abs(z.x),abs(z.y)));
   if(m2>256.){gone=true;break;}
   // rebase (Zhuoran, 2021): when the orbit comes closer to 0 than to the reference, restart from an orbit that begins at 0
-  if(m2<dot(dz,dz)||m>=len-1.){dz=z;m=0.;Z=vec2(0.);if(jul){oc=1.;len=refLenC;}}
+  // compare |z| and |dz| on a rescaled copy so neither square underflows
+  float k=1./max(mx(dz),1e-37);vec2 zk=z*k,dk=dz*k;
+  if(dot(zk,zk)<dot(dk,dk)||m>=len-1.){dz=z;m=0.;Z=vec2(0.);bTry=bTry>1e8?bTry:0.;bBack=1.;if(jul){oc=1.;len=refLenC;}}
   n+=1.;
  }
  float st=detail>.5&&detail<1.5&&trap<.05?1.-trap/.05:0.;
@@ -561,6 +597,7 @@ void main(){
 
 // a tiny offscreen render of the same view, read back in one go to find where the detail is
 const PH=40;let PW=64,pfb=null,ptex=null,pbuf=null;
+const BLA_LV=12;let blaTex=null,BLA=null;
 let rTex=null,rFb=null,rpPrev=null,rpF=0,drawnCk='',quadBuf=null,tileBuf=null,tileKey='',tileN=0,U={},UC={},UD={},xTex=null,xFb=null,xsz=[1,1],xT0=0,xDur=0,prDeep=null,refTex=null,REF=null,prC=null,prD=null,palTex=null,cTex=null,cFb=null,glOK=false,TW=1,TH=1,cw=1,ch=1,precNote='';
 // rs: resolution of the stored fractal; mf: extra reduction while the view is moving; cs: canvas scale
 let rs=1,mf=1,cs=1;
@@ -578,7 +615,7 @@ function initGL(){
   const P=t=>t.replace('precision highp float','precision '+prec+' float');
   prC=mkProg(P(FS));prD=mkProg(P(DFS));
   // the deep Mandelbrot program is optional: without highp, or if it won't compile, zooms stop where they always did
-  prDeep=null;REF=null;if(prec==='highp')try{prDeep=mkProg('#define DEEP\n'+FS);for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut','refT','dRef','refLen','refH','refRowC','refLenC',...RP])UD[k]=gl.getUniformLocation(prDeep,k);refTex=mkTex(1024,1,gl.NEAREST,gl.CLAMP_TO_EDGE)}catch(e){console.warn('Deep zoom unavailable',e);prDeep=null}
+  prDeep=null;REF=null;blaTex=null;BLA=null;if(prec==='highp')try{prDeep=mkProg('#define DEEP\n'+FS);for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut','refT','dRef','refLen','refH','refRowC','refLenC','blaT','blaH','blaCapA','blaCapC','blaOffC','blaNA','blaNC','blaOn',...RP])UD[k]=gl.getUniformLocation(prDeep,k);refTex=mkTex(1024,1,gl.NEAREST,gl.CLAMP_TO_EDGE)}catch(e){console.warn('Deep zoom unavailable',e);prDeep=null}
   for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut',...RP])U[k]=gl.getUniformLocation(prC,k);
   for(const k of['cache','pal','prev','res','csz','psz','tsz','off','flash','xf','vig'])UC[k]=gl.getUniformLocation(prD,k);
   const qb=gl.createBuffer();quadBuf=qb;tileBuf=gl.createBuffer();tileKey='';gl.bindBuffer(gl.ARRAY_BUFFER,qb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
@@ -1166,9 +1203,9 @@ function encF(v,a,o){if(!v||!isFinite(v)){a[o]=a[o+1]=a[o+2]=a[o+3]=0;return}
  if(e<-126){a[o]=a[o+1]=a[o+2]=a[o+3]=0;return}e=Math.min(e,128);
  const t=Math.min(8388607,Math.round((m-.5)*16777216))+sg;a[o]=e+127;a[o+1]=t>>>16&255;a[o+2]=t>>>8&255;a[o+3]=t&255}
 // one orbit in BigInt fixed point, written into the texture as floats from byte offset off
-function orbit(F,x,y,cx,cy,P,lim,buf,off,toD){
+function orbit(F,x,y,cx,cy,P,lim,buf,off,toD,zs){
  let n=0,esc=false;
- for(;n<lim;n++){const xd=toD(x),yd=toD(y);encF(xd,buf,off+n*8);encF(yd,buf,off+n*8+4);
+ for(;n<lim;n++){const xd=toD(x),yd=toD(y);encF(xd,buf,off+n*8);encF(yd,buf,off+n*8+4);zs[2*n]=xd;zs[2*n+1]=yd;
   if(xd*xd+yd*yd>256){esc=true;n++;break}
   let re=(x*x>>P)-(y*y>>P),im=(x*y>>P)<<1n;
   if(F===12)im=-im;else if(F===11){if(im<0n)im=-im}else if(F===13){if(re<0n)re=-re}else if(F===14){if(re<0n)re=-re;if(im<0n)im=-im}
@@ -1182,11 +1219,50 @@ function ensureRef(mi){
  if(REF&&REF.f===F&&(!jul||REF.p0===S.p[0]&&REF.p1===S.p[1])&&S.s>REF.s/4096&&(REF.esc||REF.len>mi+1)&&Math.abs(b2n(HC.x-REF.x)/S.s)<1.5&&Math.abs(b2n(HC.y-REF.y)/S.s)<1.5)return;
  const prec=Math.min(PBN,Math.max(64,Math.ceil(-Math.log2(S.s))+64)),P=BigInt(prec),cut=BigInt(PBN-prec),hx=HC.x>>cut,hy=HC.y>>cut,lim=Math.min(3002,Math.round(mi*1.5)+100);
  const rowsA=Math.ceil(lim*2/1024),rows=rowsA*(jul?2:1),buf=new Uint8Array(1024*rows*4),k52=P-52n,toD=b=>{const d=Number(b>>k52)/4503599627370496;return Math.abs(d)<1e-6?b2n(b,prec):d};
- let len,esc,lenC=0;
- if(jul){const px=n2b(S.p[0])>>cut,py=n2b(S.p[1])>>cut;[len,esc]=orbit(F,hx,hy,px,py,P,lim,buf,0,toD);[lenC]=orbit(F,0n,0n,px,py,P,lim,buf,rowsA*4096,toD)}
- else [len,esc]=orbit(F,0n,0n,hx,F===11||F===14?-hy:hy,P,lim,buf,0,toD);
+ let len,esc,lenC=0;const zA=new Float64Array(2*lim),zC=jul?new Float64Array(2*lim):null;
+ if(jul){const px=n2b(S.p[0])>>cut,py=n2b(S.p[1])>>cut;[len,esc]=orbit(F,hx,hy,px,py,P,lim,buf,0,toD,zA);[lenC]=orbit(F,0n,0n,px,py,P,lim,buf,rowsA*4096,toD,zC)}
+ else [len,esc]=orbit(F,0n,0n,hx,F===11||F===14?-hy:hy,P,lim,buf,0,toD,zA);
  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,refTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1024,rows,0,gl.RGBA,gl.UNSIGNED_BYTE,buf);gl.activeTexture(gl.TEXTURE0);
  REF={f:F,p0:S.p[0],p1:S.p[1],x:HC.x,y:HC.y,s:S.s,len,esc,rows,rowC:rowsA,lenC};
+ buildBLA(F,zA,len,jul?zC:null,lenC,jul);
+}
+// ---------- iteration skipping (bilinear approximation) ----------
+// While a pixel's difference dz from the reference is tiny, one step is linear: dz' = A·dz + B·dc, with A and B
+// real 2×2 matrices (real rather than complex so mirrored and folded formulas fit too). Steps merge:
+// A = Ay·Ax, B = Ay·Bx + By, valid while |dz| < r. Level j merges 2^j steps, starting at step 1 (step 0 sits at z = 0).
+function blaStep(F,X,Y,jul){const e=2.4e-7,Z=Math.hypot(X,Y),q=X*X-Y*Y;let A,r=2*e*Z;
+ if(F===12)A=[2*X,-2*Y,-2*Y,-2*X];
+ else if(F===11){const sg=Math.sign(X*Y)||1;A=[2*X,-2*Y,2*sg*Y,2*sg*X];r=Math.min(r,Math.abs(X),Math.abs(Y))}
+ else if(F===13){const sg=Math.sign(q)||1;A=[2*sg*X,-2*sg*Y,2*Y,2*X];r=Math.min(r,Math.abs(q)/(4*Z+1e-300))}
+ else if(F===14){const s1=Math.sign(q)||1,s2=Math.sign(X*Y)||1;A=[2*s1*X,-2*s1*Y,2*s2*Y,2*s2*X];r=Math.min(r,Math.abs(q)/(4*Z+1e-300),Math.abs(X),Math.abs(Y))}
+ else A=[2*X,-2*Y,2*Y,2*X];
+ return {A,B:jul?[0,0,0,0]:[1,0,0,1],r}}
+const mm=(a,b)=>[a[0]*b[0]+a[1]*b[2],a[0]*b[1]+a[1]*b[3],a[2]*b[0]+a[3]*b[2],a[2]*b[1]+a[3]*b[3]];
+const nrm=a=>Math.hypot(a[0],a[1],a[2],a[3]);
+function blaLevels(F,zs,len,jul,dcMax){
+ // level 0: single steps for m = 1 .. len-2
+ let cur=[];for(let m=1;m<=len-2;m++)cur.push(blaStep(F,zs[2*m],zs[2*m+1],jul));
+ const levels=[];
+ for(let j=1;j<=BLA_LV;j++){const nx=[];
+  for(let k=0;2*k+1<cur.length;k++){const x=cur[2*k],y=cur[2*k+1],na=nrm(x.A);
+   let A=mm(y.A,x.A),B=mm(y.A,x.B);B=[B[0]+y.B[0],B[1]+y.B[1],B[2]+y.B[2],B[3]+y.B[3]];
+   let r=Math.min(x.r,Math.max(0,(y.r-nrm(x.B)*dcMax)/(na||1e-300)));
+   // too big to store, or shrinking differences so hard they would underflow float32: leave those to single steps
+   if(!(nrm(A)<1e30&&nrm(B)<1e30&&nrm(A)>1e-6)||!(r>0)){r=0;A=[0,0,0,0];B=[0,0,0,0]}
+   nx.push({A,B,r})}
+  if(!nx.length)break;levels.push(nx);cur=nx}
+ return levels}
+// Layout: level j of an orbit starts at entry (j-1)·cap, where cap is that orbit's level-1 count, so the shader finds
+// an entry with one multiply. The critical orbit's levels (Julia only) follow the reference's.
+function buildBLA(F,zA,lenA,zC,lenC,jul){
+ const dcMax=3*S.s,LA=blaLevels(F,zA,lenA,jul,dcMax),LC=zC?blaLevels(F,zC,lenC,jul,dcMax):[];
+ const capA=LA.length?LA[0].length:1,capC=LC.length?LC[0].length:1,offC=LA.length*capA,n=offC+LC.length*capC;
+ const rows=Math.max(1,Math.ceil(n*9/1024)),buf=new Uint8Array(1024*rows*4);
+ const put=(L,off,cap)=>L.forEach((l,j)=>l.forEach((e,k)=>{const o=(off+j*cap+k)*36;for(let q=0;q<4;q++){encF(e.A[q],buf,o+q*4);encF(e.B[q],buf,o+16+q*4)}encF(e.r,buf,o+32)}));
+ put(LA,0,capA);put(LC,offC,capC);
+ if(!blaTex)blaTex=mkTex(1024,1,gl.NEAREST,gl.CLAMP_TO_EDGE);
+ gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,blaTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1024,rows,0,gl.RGBA,gl.UNSIGNED_BYTE,buf);gl.activeTexture(gl.TEXTURE0);
+ BLA={rows,capA,capC,offC,nA:LA.length,nC:LC.length};
 }
 function params(){
  const B=S.B&&S.bOn?S.B:view(),bOn=!!(S.B&&S.bOn),depth=Math.log10(FORMS[S.f].s/S.s),depthB=bOn?Math.log10(FORMS[B.f].s/B.s):0;
@@ -1204,7 +1280,10 @@ function tiles(n,k){const ph=BAYER[n][k%(n*n)],key=[n,ph,TW,TH].join();if(key===
 function compute(fb,w,h,rp,tileCount){
  const q=P0,B=q.B,u=q.deep?UD:U;
  if(q.deep){ensureRef(q.mi);gl.useProgram(prDeep);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,refTex);gl.uniform1i(u.refT,2);
-  gl.uniform2f(u.dRef,b2n(HC.x-REF.x)/S.s,b2n(HC.y-REF.y)/S.s);gl.uniform1f(u.refLen,REF.len);gl.uniform1f(u.refH,REF.rows);gl.uniform1f(u.refRowC,REF.rowC);gl.uniform1f(u.refLenC,Math.max(2,REF.lenC))}
+  gl.uniform2f(u.dRef,b2n(HC.x-REF.x)/S.s,b2n(HC.y-REF.y)/S.s);gl.uniform1f(u.refLen,REF.len);gl.uniform1f(u.refH,REF.rows);gl.uniform1f(u.refRowC,REF.rowC);gl.uniform1f(u.refLenC,Math.max(2,REF.lenC));
+  const bOk=!!(BLA&&S.bla!==false);gl.uniform1f(u.blaOn,bOk?1:0);
+  if(bOk){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,blaTex);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(u.blaT,5);gl.uniform1f(u.blaH,BLA.rows);
+   gl.uniform1f(u.blaCapA,BLA.capA);gl.uniform1f(u.blaCapC,BLA.capC);gl.uniform1f(u.blaOffC,BLA.offC);gl.uniform1f(u.blaNA,BLA.nA);gl.uniform1f(u.blaNC,BLA.nC)}}
  else gl.useProgram(prC);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,w,h);
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,palTex);
  gl.uniform2f(u.res,w,h);gl.uniform2f(u.shf,shX*w/W,shY*h/H);
