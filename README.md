@@ -16,6 +16,8 @@ Add `#kiosk` to the address for a wall display or screensaver. It starts with th
 
 The fractal is calculated into a stored image only when the view changes. Each frame after that only recolours the stored image, which is the same palette-cycling trick the 1993 original used. Automatic quality lowers the resolution on slow hardware such as a Raspberry Pi 3B+.
 
+While the view moves on a device that can't redraw everything each frame, Brotfall reuses the previous frame: every pixel is copied from where that spot was a moment ago, and a rotating set of 8-pixel tiles is recomputed fresh (in a Bayer order, so each frame's tiles land far from the last frame's), along with anything newly revealed at the edges. Whole tiles keep neighbouring pixels on the same path through the shader, which is what graphics chips need to run fast. When the view stops, one full sharp pass runs.
+
 ## Deep zoom
 
 The Mandelbrot set zooms to about 10^30× using perturbation. One reference orbit at the centre is computed exactly in JavaScript with BigInt fixed-point maths, then packed into an ordinary RGBA texture (four bytes per float, so no float-texture support is needed). Each pixel tracks only its small difference from that orbit in 32-bit floats on the GPU, and rebases to the start of the orbit whenever its own orbit gets closer to zero than the difference. Pixels inside a minibrot stop early once the orbit's derivative shrinks towards zero. The view centre is kept in 256-bit fixed point so panning stays exact at any depth.

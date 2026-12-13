@@ -271,6 +271,7 @@ details.acc>summary small{flex:1;color:var(--dim);font-weight:500;font-size:13px
     <h4>Quality</h4>
     <div class="chips" id="qual"><button class="b" data-q="auto">Automatic</button><button class="b" data-q="high">Sharp</button><button class="b" data-q="low">Fast</button></div>
     <p class="note" id="qInfo"></p>
+    <div class="tog"><span>Sharp while moving<small>On slower screens, keep last frame's pixels and refresh a few tiles at a time, instead of drawing everything blurrier</small></span><button class="b" id="reuseBtn">On</button></div>
     <div class="tog"><span>Place names on the Tour<small>A short caption at each new place</small></span><button class="b" id="capBtn">On</button></div>
     <div class="tog"><span>Soft edges<small>Darken the corners a little, like an old screen</small></span><button class="b" id="vigBtn">Off</button></div>
     <div class="row"><button class="b" id="picBtn">Save picture</button></div>
@@ -363,13 +364,13 @@ const PALS=[
 
 
 // ---------- state ----------
-const S={quality:'auto',rsL:0,voice:'auto',tour:false,dens:3,music:'acid',palName:'Aurora',custom:null,f:0,c:[-.6,0],s:3,p:[0,0],B:null,bOn:false,inv:false,mut:false,pal:0,spd:40,anim:true,dir:1,curve:0,detail:0,bpm:128,beat:true,playing:false,audioOK:false,dive:false,bars:0,reroll:0,ui:'dock',keys:false,auto:true,seen:false,pulse:'gentle',bg:'off',caps:true,vig:false};
+const S={quality:'auto',rsL:0,voice:'auto',tour:false,dens:3,music:'acid',palName:'Aurora',custom:null,f:0,c:[-.6,0],s:3,p:[0,0],B:null,bOn:false,inv:false,mut:false,pal:0,spd:40,anim:true,dir:1,curve:0,detail:0,bpm:128,beat:true,playing:false,audioOK:false,dive:false,bars:0,reroll:0,ui:'dock',keys:false,auto:true,seen:false,pulse:'gentle',bg:'off',caps:true,vig:false,reuse:true};
 const LS=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
 const SV=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-{const s=LS('mandleAcid');if(s){for(const k of['palName','bpm','spd','beat','curve','detail','keys','auto','dens','music','custom','seen','quality','rsL','voice','pulse','bg','caps','vig'])if(s[k]!=null)S[k]=s[k]}
+{const s=LS('mandleAcid');if(s){for(const k of['palName','bpm','spd','beat','curve','detail','keys','auto','dens','music','custom','seen','quality','rsL','voice','pulse','bg','caps','vig','reuse'])if(s[k]!=null)S[k]=s[k]}
  if(!['acid','downtempo','ambient'].includes(S.music))S.music='acid';
  if(S.custom){CUSTOM=S.custom;customFn=grad(CUSTOM)}S.pal=Math.max(0,PALS.findIndex(p=>p[0]===S.palName))}
-const save=()=>SV('mandleAcid',{quality:S.quality,rsL:S.quality==='auto'?rs:S.rsL,voice:S.voice,palName:PALS[S.pal][0],dens:S.dens,music:S.music,custom:S.custom,bpm:S.bpm,spd:S.spd,beat:S.beat,curve:S.curve,detail:S.detail,keys:S.keys,auto:S.auto,seen:S.seen,pulse:S.pulse,bg:S.bg,caps:S.caps,vig:S.vig});
+const save=()=>SV('mandleAcid',{quality:S.quality,rsL:S.quality==='auto'?rs:S.rsL,voice:S.voice,palName:PALS[S.pal][0],dens:S.dens,music:S.music,custom:S.custom,bpm:S.bpm,spd:S.spd,beat:S.beat,curve:S.curve,detail:S.detail,keys:S.keys,auto:S.auto,seen:S.seen,pulse:S.pulse,bg:S.bg,caps:S.caps,vig:S.vig,reuse:S.reuse});
 let VIEWS=LS('mandleAcidViews')||[];const HIST=[];
 // The centre is kept as BigInt fixed point (PBN bits after the point) so deep zooms can pan and zoom
 // without running out of digits. S.c is a plain-number copy for everything that doesn't need the precision.
@@ -469,8 +470,18 @@ float escDeep(vec2 q){
  return v;
 }
 #endif
+// pixel reuse while moving: most pixels copy last frame's value from where that spot was on screen;
+// one pixel in each n×n block (rotating) is computed fresh, as is anything newly revealed at the edges
+uniform sampler2D rpT;uniform float rpOn,rpN,rpPh,rpK;uniform vec2 rpO,rpRes,rpTs,rpShf;
 void main(){
  vec2 q=(gl_FragCoord.xy-.5*res-shf)/min(res.x,res.y);
+ if(rpOn>.5){
+  vec2 ij=floor(gl_FragCoord.xy);
+  if(abs(mod(ij.x,rpN)+rpN*mod(ij.y,rpN)-rpPh)>.5){
+   vec2 f2=(rpO+q*rpK)*min(rpRes.x,rpRes.y)+.5*rpRes+rpShf;
+   if(f2.x>=0.&&f2.y>=0.&&f2.x<rpRes.x&&f2.y<rpRes.y){gl_FragColor=texture2D(rpT,(floor(f2)+.5)/rpTs);return;}
+  }
+ }
 #ifdef DEEP
  float v=escDeep(q);
 #else
@@ -515,7 +526,7 @@ void main(){
 
 // a tiny offscreen render of the same view, read back in one go to find where the detail is
 const PH=40;let PW=64,pfb=null,ptex=null,pbuf=null;
-let U={},UC={},UD={},xTex=null,xFb=null,xsz=[1,1],xT0=0,xDur=0,prDeep=null,refTex=null,REF=null,prC=null,prD=null,palTex=null,cTex=null,cFb=null,glOK=false,TW=1,TH=1,cw=1,ch=1,precNote='';
+let rTex=null,rFb=null,rpPrev=null,rpF=0,drawnCk='',quadBuf=null,tileBuf=null,tileKey='',tileN=0,U={},UC={},UD={},xTex=null,xFb=null,xsz=[1,1],xT0=0,xDur=0,prDeep=null,refTex=null,REF=null,prC=null,prD=null,palTex=null,cTex=null,cFb=null,glOK=false,TW=1,TH=1,cw=1,ch=1,precNote='';
 // rs: resolution of the stored fractal; mf: extra reduction while the view is moving; cs: canvas scale
 let rs=1,mf=1,cs=1;
 function sh(type,src){const o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o}
@@ -523,6 +534,7 @@ function mkProg(fs){const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_
 function mkTex(w,h,filt,wrap){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filt);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filt);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrap);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t}
 function mkFb(t){const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);gl.bindFramebuffer(gl.FRAMEBUFFER,null);return fb}
+const RP=['rpT','rpOn','rpN','rpPh','rpK','rpO','rpRes','rpTs','rpShf'];
 function initGL(){
  glOK=false;if(!gl)return;
  try{
@@ -531,10 +543,10 @@ function initGL(){
   const P=t=>t.replace('precision highp float','precision '+prec+' float');
   prC=mkProg(P(FS));prD=mkProg(P(DFS));
   // the deep Mandelbrot program is optional: without highp, or if it won't compile, zooms stop where they always did
-  prDeep=null;REF=null;if(prec==='highp')try{prDeep=mkProg('#define DEEP\n'+FS);for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut','refT','dRef','refLen','refH'])UD[k]=gl.getUniformLocation(prDeep,k);refTex=mkTex(1024,1,gl.NEAREST,gl.CLAMP_TO_EDGE)}catch(e){console.warn('Deep zoom unavailable',e);prDeep=null}
-  for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut'])U[k]=gl.getUniformLocation(prC,k);
+  prDeep=null;REF=null;if(prec==='highp')try{prDeep=mkProg('#define DEEP\n'+FS);for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut','refT','dRef','refLen','refH',...RP])UD[k]=gl.getUniformLocation(prDeep,k);refTex=mkTex(1024,1,gl.NEAREST,gl.CLAMP_TO_EDGE)}catch(e){console.warn('Deep zoom unavailable',e);prDeep=null}
+  for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut',...RP])U[k]=gl.getUniformLocation(prC,k);
   for(const k of['cache','pal','prev','res','csz','psz','tsz','off','flash','xf','vig'])UC[k]=gl.getUniformLocation(prD,k);
-  const qb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,qb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  const qb=gl.createBuffer();quadBuf=qb;tileBuf=gl.createBuffer();tileKey='';gl.bindBuffer(gl.ARRAY_BUFFER,qb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
   palTex=mkTex(256,1,gl.LINEAR,gl.REPEAT);cTex=null;cFb=null;glOK=true;
  }catch(e){console.error(e);document.querySelector('.card p').textContent='The fractal shader failed to start in this browser.'}
@@ -555,6 +567,7 @@ function makeTargets(){
  TW=Math.max(1,Math.round(W*rs));TH=Math.max(1,Math.round(H*rs));
  if(cTex)gl.deleteTexture(cTex);if(cFb)gl.deleteFramebuffer(cFb);cTex=mkTex(TW,TH,gl.NEAREST,gl.CLAMP_TO_EDGE);cFb=mkFb(cTex);
  if(xTex)gl.deleteTexture(xTex);if(xFb)gl.deleteFramebuffer(xFb);xTex=mkTex(TW,TH,gl.NEAREST,gl.CLAMP_TO_EDGE);xFb=mkFb(xTex);xDur=0;
+ if(rTex)gl.deleteTexture(rTex);if(rFb)gl.deleteFramebuffer(rFb);rTex=mkTex(TW,TH,gl.NEAREST,gl.CLAMP_TO_EDGE);rFb=mkFb(rTex);rpPrev=null;
  PW=Math.max(16,Math.min(128,Math.round(PH*W/Math.max(1,H))));
  if(ptex)gl.deleteTexture(ptex);if(pfb)gl.deleteFramebuffer(pfb);ptex=mkTex(PW,PH,gl.NEAREST,gl.CLAMP_TO_EDGE);pfb=mkFb(ptex);pbuf=new Uint8Array(PW*PH*4);
  drawnKey='';needDraw=true;
@@ -683,6 +696,7 @@ $('forms').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(
 $('pulse').addEventListener('click',e=>{const b=e.target.closest('[data-pu]');if(b){S.pulse=b.dataset.pu;save();syncUI();toast('Pulse: '+b.textContent)}});
 document.querySelectorAll('[data-bg]').forEach(b=>b.addEventListener('click',()=>setBg(b.dataset.bg)));
 $('capBtn').onclick=()=>{S.caps=!S.caps;save();syncUI();if(!S.caps)$('cap').classList.remove('on')};
+$('reuseBtn').onclick=()=>{S.reuse=!S.reuse;save();syncUI()};
 $('vigBtn').onclick=()=>{S.vig=!S.vig;needDraw=true;save();syncUI()};
 $('picBtn').onclick=$('tPic').onclick=()=>savePic();
 $('detail').addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(b){S.detail=+b.dataset.d;save();syncUI()}});
@@ -741,7 +755,7 @@ function syncUI(){
  $('depthI').textContent=depthText();
  document.querySelectorAll('[data-pu]').forEach(x=>x.classList.toggle('on',x.dataset.pu===S.pulse));
  document.querySelectorAll('[data-bg]').forEach(x=>x.classList.toggle('on',x.dataset.bg===S.bg));
- onoff('capBtn',S.caps);onoff('vigBtn',S.vig);
+ onoff('capBtn',S.caps);onoff('vigBtn',S.vig);onoff('reuseBtn',S.reuse);
  const loud=S.playing||!!bgOut;$('cSoundI').innerHTML=loud?SPEAK_ON:SPEAK_OFF;$('cSound').setAttribute('aria-label',loud?'Turn sound off':'Turn sound on');
 }
 
@@ -781,7 +795,7 @@ let dlCap=null;try{if(window.claude&&claude.use)claude.use('downloads').then(d=>
 function savePic(){
  if(!glOK){toast('Nothing to save yet');return}
  const keep=rs;if(rs<1){rs=1;makeTargets()}
- P0=params();cw=TW;ch=TH;compute(cFb,TW,TH);drawnKey='';drawnFrac=1;xDur=0;drawColour(0,0);
+ P0=params();cw=TW;ch=TH;compute(cFb,TW,TH);drawnKey='';drawnFrac=1;xDur=0;rpPrev=null;drawColour(0,0);
  const d=FORMS[S.f].s/S.s,z=d<1000?Math.round(d)+'x':d.toExponential(1).replace('e+','e')+'x';
  const name=('Brotfall '+FORMS[S.f].n+' '+z).replace(/[^A-Za-z0-9 ._-]/g,'')+'.png';
  cv.toBlob(async b=>{
@@ -1132,7 +1146,14 @@ function params(){
  const base=Math.max(150,150+Math.max(depth,depthB)*110);
  return {B,bOn,deep,mi:deep?Math.round(Math.min(3000,cap*itB,base*itB)):Math.min(cap,base),lg:PALS[S.pal][2]==='acid'?0:1};
 }
-function compute(fb,w,h){
+// fresh tiles for one reuse frame: whole 16-pixel tiles, so neighbouring pixels on the chip all take the same path.
+// Phases follow a Bayer order so each frame's tiles land far from the last frame's.
+const BAYER={2:[0,3,1,2],3:[0,7,5,2,4,8,6,1,3],4:[0,10,2,8,5,15,7,13,1,11,3,9,4,14,6,12]};
+function tiles(n,k){const ph=BAYER[n][k%(n*n)],key=[n,ph,TW,TH].join();if(key===tileKey)return tileN;
+ const T=8,v=[];for(let ty=0;ty*T<TH;ty++)for(let tx=0;tx*T<TW;tx++){if(tx%n+n*(ty%n)!==ph)continue;
+  const x0=tx*T/TW*2-1,x1=Math.min(1,(tx+1)*T/TW*2-1),y0=ty*T/TH*2-1,y1=Math.min(1,(ty+1)*T/TH*2-1);v.push(x0,y0,x1,y0,x0,y1,x0,y1,x1,y0,x1,y1)}
+ gl.bindBuffer(gl.ARRAY_BUFFER,tileBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,quadBuf);tileKey=key;tileN=v.length/2;return tileN}
+function compute(fb,w,h,rp,tileCount){
  const q=P0,B=q.B,u=q.deep?UD:U;
  if(q.deep){ensureRef(q.mi);gl.useProgram(prDeep);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,refTex);gl.uniform1i(u.refT,2);
   gl.uniform2f(u.dRef,b2n(HC.x-REF.x)/S.s,b2n(HC.y-REF.y)/S.s);gl.uniform1f(u.refLen,REF.len);gl.uniform1f(u.refH,REF.rows)}
@@ -1143,7 +1164,12 @@ function compute(fb,w,h){
  gl.uniform2f(u.cB,B.c[0],B.c[1]);gl.uniform2f(u.pB,B.p[0],B.p[1]);gl.uniform1f(u.sB,B.s);gl.uniform1f(u.fB,B.f);
  gl.uniform1f(u.maxIt,q.mi);gl.uniform1f(u.lg,q.lg);gl.uniform1f(u.dens,S.dens);gl.uniform1f(u.curve,curveVal());gl.uniform1f(u.detail,S.detail);
  gl.uniform1f(u.bOn,q.bOn?1:0);gl.uniform1f(u.inv,S.inv?1:0);gl.uniform1f(u.mut,S.mut&&q.bOn?1:0);
- gl.drawArrays(gl.TRIANGLES,0,3);
+ if(rp){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,rp.tex);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(u.rpT,4);gl.uniform1f(u.rpOn,1);gl.uniform1f(u.rpN,rp.n);gl.uniform1f(u.rpPh,rp.ph);
+  gl.uniform1f(u.rpK,rp.K);gl.uniform2f(u.rpO,rp.O[0],rp.O[1]);gl.uniform2f(u.rpRes,rp.res[0],rp.res[1]);gl.uniform2f(u.rpTs,TW,TH);gl.uniform2f(u.rpShf,rp.shf[0],rp.shf[1])}
+ else{gl.uniform1i(u.rpT,4);gl.uniform1f(u.rpOn,0)}
+ if(tileCount){gl.bindBuffer(gl.ARRAY_BUFFER,tileBuf);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,tileCount);
+  gl.bindBuffer(gl.ARRAY_BUFFER,quadBuf);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0)}
+ else gl.drawArrays(gl.TRIANGLES,0,3);
 }
 let perfN=0,perfSum=0,perfT=0,idleN=0,idleSum=0,stillAt=0;
 const PULSE={strong:1,gentle:.4,off:0};let pulseE=1,pulseT=1;
@@ -1156,14 +1182,26 @@ function drawColour(fl,xf){
 }
 // swap the two picture buffers: the old picture stays put while the new view computes, then dissolves away
 function dissolve(dur,apply){if(!glOK||matchMedia('(prefers-reduced-motion: reduce)').matches){apply();return}
- let t=cTex;cTex=xTex;xTex=t;t=cFb;cFb=xFb;xFb=t;xsz=[cw,ch];xT0=performance.now();xDur=dur||2500;drawnKey='';apply()}
+ let t=cTex;cTex=xTex;xTex=t;t=cFb;cFb=xFb;xFb=t;xsz=[cw,ch];xT0=performance.now();xDur=dur||2500;drawnKey='';rpPrev=null;apply()}
 function render(now,raw){
  P0=params();const q=P0,B=q.B;
- const key=[hcVer,S.c[0],S.c[1],S.s,S.f,S.p[0],S.p[1],q.bOn?[B.c[0],B.c[1],B.s,B.f,B.p[0],B.p[1]].join():0,S.inv,S.mut,S.detail,S.curve,S.dens,q.lg,q.mi,TW,TH,Math.round(shX*2),Math.round(shY*2)].join();
+ const ck=[S.f,S.p[0],S.p[1],q.bOn?[B.c[0],B.c[1],B.s,B.f,B.p[0],B.p[1]].join():0,S.inv,S.mut,S.detail,S.curve,S.dens,q.lg,q.deep,TW,TH].join();
+ const key=ck+'|'+[hcVer,S.c[0],S.c[1],S.s,q.mi,Math.round(shX*2),Math.round(shY*2)].join();
  if(key!==lastKey){lastKey=key;lastChange=now}
  const still=now-lastChange>200;let computed=false;var stillNow=still;
  // the heavy maths only runs when the view changes; a sharp pass follows once it settles
- if(key!==drawnKey||(still&&drawnFrac<1)){const fr=still?1:mf;cw=Math.max(1,Math.round(TW*fr));ch=Math.max(1,Math.round(TH*fr));compute(cFb,cw,ch);drawnKey=key;drawnFrac=fr;computed=true;needDraw=true}
+ if(key!==drawnKey||(still&&drawnFrac<1)){
+  // moving on a device that can't redraw everything each frame: reuse last frame's pixels and refresh 1/n² of them
+  const n=Math.min(4,Math.max(1,Math.round(1/mf)));
+  if(S.reuse&&!still&&n>1&&rpPrev&&rTex&&!q.bOn&&ck===drawnCk){
+   const sP=rpPrev.s;
+   // pass 1 copies every pixel from where it was (edges with nothing to copy are computed); pass 2 recomputes this frame's tiles
+   compute(rFb,TW,TH,{tex:cTex,n:1,ph:-1,K:S.s/sP,O:[b2n(HC.x-rpPrev.hx)/sP,b2n(HC.y-rpPrev.hy)/sP],res:rpPrev.res,shf:rpPrev.shf});
+   compute(rFb,TW,TH,null,tiles(n,rpF++));
+   let t=cTex;cTex=rTex;rTex=t;t=cFb;cFb=rFb;rFb=t;cw=TW;ch=TH;drawnFrac=.99;
+  }else{const fr=still?1:mf;cw=Math.max(1,Math.round(TW*fr));ch=Math.max(1,Math.round(TH*fr));compute(cFb,cw,ch);drawnFrac=fr}
+  rpPrev={hx:HC.x,hy:HC.y,s:S.s,res:[cw,ch],shf:[shX*cw/W,shY*ch/H]};
+  drawnKey=key;drawnCk=ck;computed=true;needDraw=true}
  if(pfb&&now-lastProbe>(flying()?250:800)){lastProbe=now;look()}
  let xf=0;if(xDur){const k=(now-xT0)/xDur;if(k>=1)xDur=0;else xf=1-k*k*(3-2*k)}
  if(needDraw||S.anim||flash>.003||xf>0){
