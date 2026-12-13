@@ -488,7 +488,7 @@ float escDeep(vec2 q){
  if(F==11||F==14)dc.y=-dc.y;
  vec2 Z=refZ(0.,0.),z=Z+dz,der=jul?vec2(sA,0.):vec2(0.),dd=vec2(1.,0.);
  float m=0.,oc=0.,len=refLen,n=0.,m2=dot(z,z),trap=1e9,de=0.,bTry=0.,bBack=1.,bFail=0.,bHit=0.;
- for(int i=0;i<3000;i++){
+ for(int i=0;i<6000;i++){
   if(n>=maxIt)break;
   // try the longest skip that starts here and is still accurate for this small a difference.
   // Radii only shrink as skips get longer, so a binary search over the lengths allowed here needs at most 4 lookups;
@@ -1217,7 +1217,7 @@ function orbit(F,x,y,cx,cy,P,lim,buf,off,toD,zs){
 function ensureRef(mi){
  const F=S.f,jul=F===1;
  if(REF&&REF.f===F&&(!jul||REF.p0===S.p[0]&&REF.p1===S.p[1])&&S.s>REF.s/4096&&(REF.esc||REF.len>mi+1)&&Math.abs(b2n(HC.x-REF.x)/S.s)<1.5&&Math.abs(b2n(HC.y-REF.y)/S.s)<1.5)return;
- const prec=Math.min(PBN,Math.max(64,Math.ceil(-Math.log2(S.s))+64)),P=BigInt(prec),cut=BigInt(PBN-prec),hx=HC.x>>cut,hy=HC.y>>cut,lim=Math.min(3002,Math.round(mi*1.5)+100);
+ const prec=Math.min(PBN,Math.max(64,Math.ceil(-Math.log2(S.s))+64)),P=BigInt(prec),cut=BigInt(PBN-prec),hx=HC.x>>cut,hy=HC.y>>cut,lim=Math.min(12002,Math.round(mi*1.5)+100);
  const rowsA=Math.ceil(lim*2/1024),rows=rowsA*(jul?2:1),buf=new Uint8Array(1024*rows*4),k52=P-52n,toD=b=>{const d=Number(b>>k52)/4503599627370496;return Math.abs(d)<1e-6?b2n(b,prec):d};
  let len,esc,lenC=0;const zA=new Float64Array(2*lim),zC=jul?new Float64Array(2*lim):null;
  if(jul){const px=n2b(S.p[0])>>cut,py=n2b(S.p[1])>>cut;[len,esc]=orbit(F,hx,hy,px,py,P,lim,buf,0,toD,zA);[lenC]=orbit(F,0n,0n,px,py,P,lim,buf,rowsA*4096,toD,zC)}
@@ -1266,9 +1266,9 @@ function buildBLA(F,zA,lenA,zC,lenC,jul){
 }
 function params(){
  const B=S.B&&S.bOn?S.B:view(),bOn=!!(S.B&&S.bOn),depth=Math.log10(FORMS[S.f].s/S.s),depthB=bOn?Math.log10(FORMS[B.f].s/B.s):0;
- const deep=deepOn()&&S.s<DEEP_AT,cap=deep?(S.quality==='high'?3000:Math.round(800+2200*Math.min(1,rs*mf))):S.quality==='high'?900:Math.round(350+550*Math.min(1,rs*mf));
+ const deep=deepOn()&&S.s<DEEP_AT,cap=deep?(S.quality==='high'?8000:Math.round(1200+4800*Math.min(1,rs*mf))):S.quality==='high'?900:Math.round(350+550*Math.min(1,rs*mf));
  const base=Math.max(150,150+Math.max(depth,depthB)*110);
- return {B,bOn,deep,mi:deep?Math.round(Math.min(3000,cap*itB,base*itB)):Math.min(cap,base),lg:PALS[S.pal][2]==='acid'?0:1};
+ return {B,bOn,deep,mi:deep?Math.round(Math.min(8000,cap*itB,base*itB)):Math.min(cap,base),lg:PALS[S.pal][2]==='acid'?0:1};
 }
 // fresh tiles for one reuse frame: whole 16-pixel tiles, so neighbouring pixels on the chip all take the same path.
 // Phases follow a Bayer order so each frame's tiles land far from the last frame's.
