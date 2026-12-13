@@ -452,24 +452,48 @@ float esc(vec2 p,float fv,vec2 par,float sc){
 // Perturbation: one reference orbit Z (computed precisely in JavaScript) and, for each pixel,
 // only its small difference dz from that orbit, which fits in ordinary floats.
 // Rebasing (Zhuoran, 2021) restarts the reference whenever the pixel's orbit gets closer to 0 than dz.
-uniform sampler2D refT;uniform vec2 dRef;uniform float refLen,refH;
+uniform sampler2D refT;uniform vec2 dRef;uniform float refLen,refH,refRowC,refLenC;
 float dec(vec4 t){vec4 b=floor(t*255.+.5);if(b.r<.5)return 0.;float v=b.g*65536.+b.b*256.+b.a;float sg=v>=8388608.?-1.:1.;v=mod(v,8388608.);return sg*(.5+v/16777216.)*exp2(b.r-127.);}
-vec2 refZ(float m){float t=2.*m,y=floor(t/1024.),x=t-y*1024.,v=(y+.5)/refH;return vec2(dec(texture2D(refT,vec2((x+.5)/1024.,v))),dec(texture2D(refT,vec2((x+1.5)/1024.,v))));}
+// orbit c=0 is the reference; c=1 is the critical orbit from 0, which Julia sets rebase onto
+vec2 refZ(float m,float c){float t=2.*m,y=floor(t/1024.),x=t-y*1024.;y+=c*refRowC;float v=(y+.5)/refH;return vec2(dec(texture2D(refT,vec2((x+.5)/1024.,v))),dec(texture2D(refT,vec2((x+1.5)/1024.,v))));}
+// |c+d|-|c| without subtracting two nearly equal numbers ("diffabs")
+float dabs(float c,float d){if(c>=0.)return c+d>=0.?d:-(2.*c+d);return c+d>0.?2.*c+d:-d;}
+// one step for the difference dz from reference Z: Mandelbrot and Julia, Tricorn (mirror), Burning Ship, Celtic, Buffalo (folds)
+vec2 pstep(int F,vec2 Z,vec2 dz){
+ if(F==12){vec2 t=cm(2.*Z+dz,dz);return vec2(t.x,-t.y);}
+ if(F>=11){float rx=(2.*Z.x+dz.x)*dz.x-(2.*Z.y+dz.y)*dz.y,xy=Z.x*Z.y,dxy=Z.x*dz.y+dz.x*Z.y+dz.x*dz.y;
+  if(F!=11)rx=dabs(Z.x*Z.x-Z.y*Z.y,rx);
+  return vec2(rx,F==13?2.*dxy:2.*dabs(xy,dxy));}
+ return cm(2.*Z+dz,dz);
+}
+// the same step for the derivative, mirrored and folded the way the formula is (used for filaments)
+vec2 dstep(int F,vec2 z,vec2 d){
+ if(F==12)return 2.*cm(vec2(z.x,-z.y),vec2(d.x,-d.y));
+ if(F==11)return 2.*cm(abs(z),d*sign(z));
+ vec2 t=2.*cm(z,d);
+ if(F==13||F==14)t.x*=sign(z.x*z.x-z.y*z.y);
+ if(F==14)t.y*=sign(z.x*z.y);
+ return t;
+}
 float unres=0.;
 float escDeep(vec2 q){
- bool inside=false;
- vec2 dc=(q+dRef)*sA,dz=vec2(0.),Z=vec2(0.),z=vec2(0.),der=vec2(0.),dd=vec2(1.,0.);float m=0.,n=0.,m2=0.,trap=1e9,de=0.;bool gone=false;
+ int F=int(fA+.5);bool jul=F==1,inside=false,gone=false;
+ vec2 d0=(q+dRef)*sA,dc=jul?vec2(0.):d0,dz=jul?d0:vec2(0.);
+ if(F==11||F==14)dc.y=-dc.y;
+ vec2 Z=refZ(0.,0.),z=Z+dz,der=jul?vec2(sA,0.):vec2(0.),dd=vec2(1.,0.);
+ float m=0.,oc=0.,len=refLen,n=0.,m2=dot(z,z),trap=1e9,de=0.;
  for(int i=0;i<3000;i++){
   if(n>=maxIt)break;
-  if(detail>1.5)der=2.*cm(Z+dz,der)+vec2(sA,0.);
-  // inside a minibrot the orbit settles into a cycle and d(z)/d(z0) shrinks towards 0: stop early.
+  if(detail>1.5)der=dstep(F,z,der)+vec2(jul?0.:sA,0.);
+  // inside a minibrot (or a Julia set's inside) the orbit settles into a cycle and d(z)/d(z0) shrinks towards 0: stop early.
   // de counts factors of 1e10 so the running product neither overflows nor underflows.
-  if(n>0.){dd=2.*cm(Z+dz,dd);float a=dot(dd,dd);if(a>1e20){dd*=1e-10;de+=1.;}else if(a<1e-20){if(de<.5){inside=true;break;}dd*=1e10;de-=1.;}}
-  dz=cm(2.*Z+dz,dz)+dc;m+=1.;
-  Z=refZ(m);z=Z+dz;m2=dot(z,z);
+  if(n>0.){dd=2.*cm(z,dd);float a=dot(dd,dd);if(a>1e20){dd*=1e-10;de+=1.;}else if(a<1e-20){if(de<.5){inside=true;break;}dd*=1e10;de-=1.;}}
+  dz=pstep(F,Z,dz)+dc;m+=1.;
+  Z=refZ(m,oc);z=Z+dz;m2=dot(z,z);
   trap=min(trap,min(abs(z.x),abs(z.y)));
   if(m2>256.){gone=true;break;}
-  if(m2<dot(dz,dz)||m>=refLen-1.){dz=z;m=0.;Z=vec2(0.);}
+  // rebase (Zhuoran, 2021): when the orbit comes closer to 0 than to the reference, restart from an orbit that begins at 0
+  if(m2<dot(dz,dz)||m>=len-1.){dz=z;m=0.;Z=vec2(0.);if(jul){oc=1.;len=refLenC;}}
   n+=1.;
  }
  float st=detail>.5&&detail<1.5&&trap<.05?1.-trap/.05:0.;
@@ -554,7 +578,7 @@ function initGL(){
   const P=t=>t.replace('precision highp float','precision '+prec+' float');
   prC=mkProg(P(FS));prD=mkProg(P(DFS));
   // the deep Mandelbrot program is optional: without highp, or if it won't compile, zooms stop where they always did
-  prDeep=null;REF=null;if(prec==='highp')try{prDeep=mkProg('#define DEEP\n'+FS);for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut','refT','dRef','refLen','refH',...RP])UD[k]=gl.getUniformLocation(prDeep,k);refTex=mkTex(1024,1,gl.NEAREST,gl.CLAMP_TO_EDGE)}catch(e){console.warn('Deep zoom unavailable',e);prDeep=null}
+  prDeep=null;REF=null;if(prec==='highp')try{prDeep=mkProg('#define DEEP\n'+FS);for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut','refT','dRef','refLen','refH','refRowC','refLenC',...RP])UD[k]=gl.getUniformLocation(prDeep,k);refTex=mkTex(1024,1,gl.NEAREST,gl.CLAMP_TO_EDGE)}catch(e){console.warn('Deep zoom unavailable',e);prDeep=null}
   for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut',...RP])U[k]=gl.getUniformLocation(prC,k);
   for(const k of['cache','pal','prev','res','csz','psz','tsz','off','flash','xf','vig'])UC[k]=gl.getUniformLocation(prD,k);
   const qb=gl.createBuffer();quadBuf=qb;tileBuf=gl.createBuffer();tileKey='';gl.bindBuffer(gl.ARRAY_BUFFER,qb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
@@ -1032,7 +1056,7 @@ const LESSONS=[
   show:()=>go(9,[0,0],3,null,()=>{pal('Pastel Dawn');S.anim=true})},
  {t:'How deep can we go?',
   k:'<p>The Mandelbrot set never runs out of detail, so you could zoom forever. Your screen runs out first. Dive keeps falling until the numbers get too small for the graphics chip, then jumps somewhere new.</p>',
-  d:'<p>The graphics chip uses 32-bit floating-point numbers, which keep about 7 significant digits. Past about 100,000× zoom, neighboring pixels round to the same number and the picture turns blocky.</p><p>Deep-zoom programs use a trick called perturbation: compute one point very precisely, then describe the pixels around it as small differences from it. Brotfall does this for the Mandelbrot set, down to about 10<sup>30</sup>×. Dedicated explorers have gone past 10<sup>1000</sup>×, and the detail keeps coming.</p>',
+  d:'<p>The graphics chip uses 32-bit floating-point numbers, which keep about 7 significant digits. Past about 100,000× zoom, neighboring pixels round to the same number and the picture turns blocky.</p><p>Deep-zoom programs use a trick called perturbation: compute one point very precisely, then describe the pixels around it as small differences from it. Brotfall does this for the Mandelbrot set, Julia sets, the Burning Ship, the Tricorn, Celtic and Buffalo, down to about 10<sup>30</sup>×. Dedicated explorers have gone past 10<sup>1000</sup>×, and the detail keeps coming.</p>',
   show:()=>{if(S.f!==0){S.f=0;S.p=[0,0]}jump();setDive(true);pal('Ocean');S.anim=true}}
 ];
 
@@ -1132,24 +1156,37 @@ function frame(now){
 let lastDepth=0;
 let P0={};
 const DEEP_AT=2e-4,DEEP_FLOOR=3e-30;let itB=1;
-const deepOn=()=>!!prDeep&&S.f===0;
+// fractals that zoom deep: Mandelbrot, Julia, Burning Ship, Tricorn, Celtic, Buffalo
+const DEEPF=new Set([0,1,11,12,13,14]);
+const deepOn=()=>!!prDeep&&DEEPF.has(S.f);
 const floorS=()=>deepOn()?DEEP_FLOOR:2.5e-5;
 // float32 encoding in four bytes: exponent byte, then sign bit and 23 mantissa bits
 function encF(v,a,o){if(!v||!isFinite(v)){a[o]=a[o+1]=a[o+2]=a[o+3]=0;return}
  const sg=v<0?8388608:0;v=Math.abs(v);let e=Math.floor(Math.log2(v))+1,m=v/Math.pow(2,e);if(m>=1){m/=2;e++}else if(m<.5){m*=2;e--}
  if(e<-126){a[o]=a[o+1]=a[o+2]=a[o+3]=0;return}e=Math.min(e,128);
  const t=Math.min(8388607,Math.round((m-.5)*16777216))+sg;a[o]=e+127;a[o+1]=t>>>16&255;a[o+2]=t>>>8&255;a[o+3]=t&255}
-// the reference orbit, at the centre, with enough bits for the current depth
-function ensureRef(mi){
- if(REF&&S.s>REF.s/4096&&(REF.esc||REF.len>mi+1)&&Math.abs(b2n(HC.x-REF.x)/S.s)<1.5&&Math.abs(b2n(HC.y-REF.y)/S.s)<1.5)return;
- const prec=Math.min(PBN,Math.max(64,Math.ceil(-Math.log2(S.s))+64)),P=BigInt(prec),cut=BigInt(PBN-prec),cx=HC.x>>cut,cy=HC.y>>cut,lim=Math.min(3002,Math.round(mi*1.5)+100);
- const rows=Math.ceil(lim*2/1024),buf=new Uint8Array(1024*rows*4),k52=P-52n,toD=b=>{const d=Number(b>>k52)/4503599627370496;return Math.abs(d)<1e-6?b2n(b,prec):d};
- let x=0n,y=0n,n=0,esc=false;
- for(;n<lim;n++){const xd=toD(x),yd=toD(y);encF(xd,buf,n*8);encF(yd,buf,n*8+4);
+// one orbit in BigInt fixed point, written into the texture as floats from byte offset off
+function orbit(F,x,y,cx,cy,P,lim,buf,off,toD){
+ let n=0,esc=false;
+ for(;n<lim;n++){const xd=toD(x),yd=toD(y);encF(xd,buf,off+n*8);encF(yd,buf,off+n*8+4);
   if(xd*xd+yd*yd>256){esc=true;n++;break}
-  const xx=x*x>>P,yy=y*y>>P,xy=x*y>>P;x=xx-yy+cx;y=(xy<<1n)+cy}
+  let re=(x*x>>P)-(y*y>>P),im=(x*y>>P)<<1n;
+  if(F===12)im=-im;else if(F===11){if(im<0n)im=-im}else if(F===13){if(re<0n)re=-re}else if(F===14){if(re<0n)re=-re;if(im<0n)im=-im}
+  x=re+cx;y=im+cy}
+ return [n,esc];
+}
+// the reference orbit, at the centre, with enough bits for the current depth.
+// Julia sets also get the critical orbit (starting at 0), stored after it, to rebase onto.
+function ensureRef(mi){
+ const F=S.f,jul=F===1;
+ if(REF&&REF.f===F&&(!jul||REF.p0===S.p[0]&&REF.p1===S.p[1])&&S.s>REF.s/4096&&(REF.esc||REF.len>mi+1)&&Math.abs(b2n(HC.x-REF.x)/S.s)<1.5&&Math.abs(b2n(HC.y-REF.y)/S.s)<1.5)return;
+ const prec=Math.min(PBN,Math.max(64,Math.ceil(-Math.log2(S.s))+64)),P=BigInt(prec),cut=BigInt(PBN-prec),hx=HC.x>>cut,hy=HC.y>>cut,lim=Math.min(3002,Math.round(mi*1.5)+100);
+ const rowsA=Math.ceil(lim*2/1024),rows=rowsA*(jul?2:1),buf=new Uint8Array(1024*rows*4),k52=P-52n,toD=b=>{const d=Number(b>>k52)/4503599627370496;return Math.abs(d)<1e-6?b2n(b,prec):d};
+ let len,esc,lenC=0;
+ if(jul){const px=n2b(S.p[0])>>cut,py=n2b(S.p[1])>>cut;[len,esc]=orbit(F,hx,hy,px,py,P,lim,buf,0,toD);[lenC]=orbit(F,0n,0n,px,py,P,lim,buf,rowsA*4096,toD)}
+ else [len,esc]=orbit(F,0n,0n,hx,F===11||F===14?-hy:hy,P,lim,buf,0,toD);
  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,refTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1024,rows,0,gl.RGBA,gl.UNSIGNED_BYTE,buf);gl.activeTexture(gl.TEXTURE0);
- REF={x:HC.x,y:HC.y,s:S.s,len:n,esc,rows};
+ REF={f:F,p0:S.p[0],p1:S.p[1],x:HC.x,y:HC.y,s:S.s,len,esc,rows,rowC:rowsA,lenC};
 }
 function params(){
  const B=S.B&&S.bOn?S.B:view(),bOn=!!(S.B&&S.bOn),depth=Math.log10(FORMS[S.f].s/S.s),depthB=bOn?Math.log10(FORMS[B.f].s/B.s):0;
@@ -1167,7 +1204,7 @@ function tiles(n,k){const ph=BAYER[n][k%(n*n)],key=[n,ph,TW,TH].join();if(key===
 function compute(fb,w,h,rp,tileCount){
  const q=P0,B=q.B,u=q.deep?UD:U;
  if(q.deep){ensureRef(q.mi);gl.useProgram(prDeep);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,refTex);gl.uniform1i(u.refT,2);
-  gl.uniform2f(u.dRef,b2n(HC.x-REF.x)/S.s,b2n(HC.y-REF.y)/S.s);gl.uniform1f(u.refLen,REF.len);gl.uniform1f(u.refH,REF.rows)}
+  gl.uniform2f(u.dRef,b2n(HC.x-REF.x)/S.s,b2n(HC.y-REF.y)/S.s);gl.uniform1f(u.refLen,REF.len);gl.uniform1f(u.refH,REF.rows);gl.uniform1f(u.refRowC,REF.rowC);gl.uniform1f(u.refLenC,Math.max(2,REF.lenC))}
  else gl.useProgram(prC);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,w,h);
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,palTex);
  gl.uniform2f(u.res,w,h);gl.uniform2f(u.shf,shX*w/W,shY*h/H);

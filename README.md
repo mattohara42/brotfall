@@ -20,9 +20,11 @@ While the view moves on a device that can't redraw everything each frame, Brotfa
 
 ## Deep zoom
 
-The Mandelbrot set zooms to about 10^30× using perturbation. One reference orbit at the centre is computed exactly in JavaScript with BigInt fixed-point maths, then packed into an ordinary RGBA texture (four bytes per float, so no float-texture support is needed). Each pixel tracks only its small difference from that orbit in 32-bit floats on the GPU, and rebases to the start of the orbit whenever its own orbit gets closer to zero than the difference. Pixels inside a minibrot stop early once the orbit's derivative shrinks towards zero. The view centre is kept in 256-bit fixed point so panning stays exact at any depth.
+The Mandelbrot set, Julia sets, the Burning Ship, the Tricorn, Celtic and Buffalo zoom to about 10^30× using perturbation. One reference orbit at the centre is computed exactly in JavaScript with BigInt fixed-point maths, then packed into an ordinary RGBA texture (four bytes per float, so no float-texture support is needed). Each pixel tracks only its small difference from that orbit in 32-bit floats on the GPU, and rebases to the start of the orbit whenever its own orbit gets closer to zero than the difference. Pixels inside a minibrot stop early once the orbit's derivative shrinks towards zero. The view centre is kept in 256-bit fixed point so panning stays exact at any depth.
 
-The other fractals still stop at about 100,000×. Without highp shader floats, or if the deep shader fails to compile, the Mandelbrot set falls back to the same limit.
+The Tricorn mirrors each step, so its difference step is the Mandelbrot one with the imaginary part flipped. The Burning Ship, Celtic and Buffalo fold with absolute values; their difference steps use diffabs (|c+d|−|c| worked out by cases), so no two nearly equal numbers are ever subtracted. Julia sets start each pixel from its own point rather than from 0, so they carry a second reference, the critical orbit from 0, and rebase onto that one. Each was checked pixel by pixel against exact BigInt maths at 10^-6 to 10^-25. Parts of the Burning Ship are chaotic enough that even 220-bit and 440-bit exact maths disagree with each other there; those areas look like noise at any precision.
+
+The other fractals still stop at about 100,000×. Without highp shader floats, or if the deep shader fails to compile, every fractal falls back to the same limit.
 
 ## Running locally
 
