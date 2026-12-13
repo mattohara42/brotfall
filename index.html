@@ -775,6 +775,8 @@ function caption(name,text,delay){clearTimeout(capT);const el=$('cap');el.classL
 const flying=()=>S.dive||S.tour;
 
 // ---------- save picture ----------
+// inside the Claude artifact viewer, files go through its downloads capability; anywhere else, a normal download
+let dlCap=null;try{if(window.claude&&claude.use)claude.use('downloads').then(d=>{dlCap=d},()=>{})}catch(e){}
 // draw the current view sharp, then hand the canvas over as a PNG (share sheet on phones, download elsewhere)
 function savePic(){
  if(!glOK){toast('Nothing to save yet');return}
@@ -784,6 +786,7 @@ function savePic(){
  const name=('Brotfall '+FORMS[S.f].n+' '+z).replace(/[^A-Za-z0-9 ._-]/g,'')+'.png';
  cv.toBlob(async b=>{
   if(!b){toast('This browser would not save the picture');return}
+  if(dlCap){try{await dlCap.save({filename:name,data:b});toast('Saved '+name)}catch(e){if(e&&e.code!=='declined')toast(e&&e.code==='host_unavailable'?'Open Brotfall in a browser to save pictures':'The picture could not be saved here')}return}
   const file=new File([b],name,{type:'image/png'});
   try{if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Brotfall'});return}}catch(e){if(e&&e.name==='AbortError')return}
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Saved '+name);
