@@ -14,6 +14,12 @@ Add `#kiosk` to the address for a wall display or screensaver. It starts with th
 
 The fractal is calculated into a stored image only when the view changes. Each frame after that only recolours the stored image, which is the same palette-cycling trick the 1993 original used. Automatic quality lowers the resolution on slow hardware such as a Raspberry Pi 3B+.
 
+## Deep zoom
+
+The Mandelbrot set zooms to about 10^30× using perturbation. One reference orbit at the centre is computed exactly in JavaScript with BigInt fixed-point maths, then packed into an ordinary RGBA texture (four bytes per float, so no float-texture support is needed). Each pixel tracks only its small difference from that orbit in 32-bit floats on the GPU, and rebases to the start of the orbit whenever its own orbit gets closer to zero than the difference. Pixels inside a minibrot stop early once the orbit's derivative shrinks towards zero. The view centre is kept in 256-bit fixed point so panning stays exact at any depth.
+
+The other fractals still stop at about 100,000×. Without highp shader floats, or if the deep shader fails to compile, the Mandelbrot set falls back to the same limit.
+
 ## Running locally
 
 ```

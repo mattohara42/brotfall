@@ -344,8 +344,16 @@ const SV=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
  if(S.custom){CUSTOM=S.custom;customFn=grad(CUSTOM)}S.pal=Math.max(0,PALS.findIndex(p=>p[0]===S.palName))}
 const save=()=>SV('mandleAcid',{quality:S.quality,rsL:S.quality==='auto'?rs:S.rsL,voice:S.voice,palName:PALS[S.pal][0],dens:S.dens,music:S.music,custom:S.custom,bpm:S.bpm,spd:S.spd,beat:S.beat,curve:S.curve,detail:S.detail,keys:S.keys,auto:S.auto,seen:S.seen});
 let VIEWS=LS('mandleAcidViews')||[];const HIST=[];
-const view=()=>({f:S.f,c:[...S.c],s:S.s,p:[...S.p]});
-function setView(v,quiet){S.f=v.f;S.c=[...v.c];S.s=v.s;S.p=[...(v.p||FORMS[v.f].p)];boring=-3;glide=null;aim=null;$('rescue').classList.remove('on');syncUI();if(!quiet)newRiff()}
+// The centre is kept as BigInt fixed point (PBN bits after the point) so deep zooms can pan and zoom
+// without running out of digits. S.c is a plain-number copy for everything that doesn't need the precision.
+const PBN=256,PB=256n;let HC={x:0n,y:0n},hcVer=0;
+function n2b(d){if(!d||!isFinite(d))return 0n;const e=Math.floor(Math.log2(Math.abs(d)))-52,m=BigInt(Math.round(d/Math.pow(2,e))),k=e+PBN;return k>=0?m<<BigInt(k):m>>BigInt(-k)}
+function b2n(b,pb){pb=pb||PBN;if(b===0n)return 0;const neg=b<0n;if(neg)b=-b;const k=Math.max(0,b.toString(16).length*4-60),v=Number(b>>BigInt(k))*Math.pow(2,k-pb);return neg?-v:v}
+function hcSync(){S.c=[b2n(HC.x),b2n(HC.y)];hcVer++}
+function hcSet(c,hc){HC=hc?{x:BigInt(hc[0]),y:BigInt(hc[1])}:{x:n2b(c[0]),y:n2b(c[1])};hcSync()}
+function hcMove(dx,dy){HC={x:HC.x+n2b(dx),y:HC.y+n2b(dy)};hcSync()}
+const view=()=>({f:S.f,c:[...S.c],s:S.s,p:[...S.p],...(S.s<1e-9?{hc:[HC.x.toString(),HC.y.toString()]}:{})});
+function setView(v,quiet){S.f=v.f;hcSet(v.c,v.hc);S.s=v.s;S.p=[...(v.p||FORMS[v.f].p)];boring=-3;glide=null;aim=null;$('rescue').classList.remove('on');syncUI();if(!quiet)newRiff()}
 
 // ---------- WebGL ----------
 const cv=$('c');const gl=cv.getContext('webgl',{antialias:false});
@@ -396,9 +404,44 @@ float esc(vec2 p,float fv,vec2 par,float sc){
  if(st>0.)v=1.+mod(v+110.*st,254.);
  return v;
 }
+#ifdef DEEP
+// Perturbation: one reference orbit Z (computed precisely in JavaScript) and, for each pixel,
+// only its small difference dz from that orbit, which fits in ordinary floats.
+// Rebasing (Zhuoran, 2021) restarts the reference whenever the pixel's orbit gets closer to 0 than dz.
+uniform sampler2D refT;uniform vec2 dRef;uniform float refLen,refH;
+float dec(vec4 t){vec4 b=floor(t*255.+.5);if(b.r<.5)return 0.;float v=b.g*65536.+b.b*256.+b.a;float sg=v>=8388608.?-1.:1.;v=mod(v,8388608.);return sg*(.5+v/16777216.)*exp2(b.r-127.);}
+vec2 refZ(float m){float t=2.*m,y=floor(t/1024.),x=t-y*1024.,v=(y+.5)/refH;return vec2(dec(texture2D(refT,vec2((x+.5)/1024.,v))),dec(texture2D(refT,vec2((x+1.5)/1024.,v))));}
+float escDeep(vec2 q){
+ vec2 dc=(q+dRef)*sA,dz=vec2(0.),Z=vec2(0.),z=vec2(0.),der=vec2(0.),dd=vec2(1.,0.);float m=0.,n=0.,m2=0.,trap=1e9,de=0.;bool gone=false;
+ for(int i=0;i<3000;i++){
+  if(n>=maxIt)break;
+  if(detail>1.5)der=2.*cm(Z+dz,der)+vec2(sA,0.);
+  // inside a minibrot the orbit settles into a cycle and d(z)/d(z0) shrinks towards 0: stop early.
+  // de counts factors of 1e10 so the running product neither overflows nor underflows.
+  if(n>0.){dd=2.*cm(Z+dz,dd);float a=dot(dd,dd);if(a>1e20){dd*=1e-10;de+=1.;}else if(a<1e-20){if(de<.5)break;dd*=1e10;de-=1.;}}
+  dz=cm(2.*Z+dz,dz)+dc;m+=1.;
+  Z=refZ(m);z=Z+dz;m2=dot(z,z);
+  trap=min(trap,min(abs(z.x),abs(z.y)));
+  if(m2>256.){gone=true;break;}
+  if(m2<dot(dz,dz)||m>=refLen-1.){dz=z;m=0.;Z=vec2(0.);}
+  n+=1.;
+ }
+ float st=detail>.5&&detail<1.5&&trap<.05?1.-trap/.05:0.;
+ if(!gone)return st>0.?1.+mod(160.+90.*st,254.):0.;
+ // der is scaled by the view size, so compare against the pixel size in view units
+ if(detail>1.5){float de=.25*sqrt(m2)*log(m2)/max(length(der),1e-30);if(de<1.3/min(res.x,res.y))return 0.;}
+ float v=idx(n+1.-log2(max(1.,.5*log2(m2))));
+ if(st>0.)v=1.+mod(v+110.*st,254.);
+ return v;
+}
+#endif
 void main(){
  vec2 q=(gl_FragCoord.xy-.5*res-shf)/min(res.x,res.y);
+#ifdef DEEP
+ float v=escDeep(q);
+#else
  float v=esc(q*sA+cA,fA,pA,sA);
+#endif
  if(bOn>.5){
   float b=esc(q*sB+cB,fB,pB,sB);
   float a=floor(v);b=floor(b);
@@ -428,7 +471,7 @@ void main(){
 
 // a tiny offscreen render of the same view, read back in one go to find where the detail is
 const PH=40;let PW=64,pfb=null,ptex=null,pbuf=null;
-let U={},UC={},prC=null,prD=null,palTex=null,cTex=null,cFb=null,glOK=false,TW=1,TH=1,cw=1,ch=1,precNote='';
+let U={},UC={},UD={},prDeep=null,refTex=null,REF=null,prC=null,prD=null,palTex=null,cTex=null,cFb=null,glOK=false,TW=1,TH=1,cw=1,ch=1,precNote='';
 // rs: resolution of the stored fractal; mf: extra reduction while the view is moving; cs: canvas scale
 let rs=1,mf=1,cs=1;
 function sh(type,src){const o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o}
@@ -443,6 +486,8 @@ function initGL(){
   if(prec!=='highp')precNote='This graphics chip has lower precision, so deep zooms blur sooner.';
   const P=t=>t.replace('precision highp float','precision '+prec+' float');
   prC=mkProg(P(FS));prD=mkProg(P(DFS));
+  // the deep Mandelbrot program is optional: without highp, or if it won't compile, zooms stop where they always did
+  prDeep=null;REF=null;if(prec==='highp')try{prDeep=mkProg('#define DEEP\n'+FS);for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut','refT','dRef','refLen','refH'])UD[k]=gl.getUniformLocation(prDeep,k);refTex=mkTex(1024,1,gl.NEAREST,gl.CLAMP_TO_EDGE)}catch(e){console.warn('Deep zoom unavailable',e);prDeep=null}
   for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut'])U[k]=gl.getUniformLocation(prC,k);
   for(const k of['cache','pal','res','csz','tsz','off','flash'])UC[k]=gl.getUniformLocation(prD,k);
   const qb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,qb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
@@ -479,15 +524,15 @@ function layout(){
 }
 const cx=()=>W/2+shX,cy=()=>H/2-shY;
 const toWorld=(px,py)=>[S.c[0]+(px*dpr-cx())/M*S.s,S.c[1]-(py*dpr-cy())/M*S.s];
-const glToWorld=(px,py)=>[S.c[0]+(px-cx())/M*S.s,S.c[1]+(py-(H-cy()))/M*S.s];
+const glOff=(px,py)=>[(px-cx())/M*S.s,(py-(H-cy()))/M*S.s];
 
 // ---------- touch, mouse, wheel ----------
 const ptrs=new Map();let lastPinch=null,settleT=0,pressT=0,pressAt=null,floorT=0;
-function zoomAt(px,py,f){const w=toWorld(px,py);const ns=Math.min(20,Math.max(2e-5,S.s*f));
- if(ns<=2e-5&&f<1&&performance.now()-floorT>4000){floorT=performance.now();toast('That is as deep as the graphics chip can go')}
- S.c=[w[0]-(px*dpr-cx())/M*ns,w[1]+(py*dpr-cy())/M*ns];S.s=ns;moved()}
+function zoomAt(px,py,f){const fl=floorS()*.8,ns=Math.min(20,Math.max(fl,S.s*f));
+ if(ns<=fl&&f<1&&performance.now()-floorT>4000){floorT=performance.now();toast(deepOn()?'That is as deep as Brotfall goes':'That is as deep as the graphics chip can go')}
+ const k=1-ns/S.s;hcMove((px*dpr-cx())/M*S.s*k,-(py*dpr-cy())/M*S.s*k);S.s=ns;moved()}
 function moved(){tourT=performance.now();clearTimeout(settleT);settleT=setTimeout(settle,350);boring=0;glide=null;$('rescue').classList.remove('on')}
-function settle(){const v=view(),l=HIST[HIST.length-1];if(!l||l.f!==v.f||Math.abs(l.s-v.s)>1e-12||l.c[0]!==v.c[0]||l.c[1]!==v.c[1]){HIST.push(v);if(HIST.length>60)HIST.shift()}newRiff();syncUI()}
+function settle(){const v=view(),l=HIST[HIST.length-1];if(!l||l.f!==v.f||l.s!==v.s||l.c[0]!==v.c[0]||l.c[1]!==v.c[1]||String(l.hc)!==String(v.hc)){HIST.push(v);if(HIST.length>60)HIST.shift()}newRiff();syncUI()}
 function juliaAt(px,py){if(!FORMS[S.f].m)return;const w=toWorld(px,py);HIST.push(view());setView({f:1,c:[0,0],s:3,p:w});toast('Julia set for that spot')}
 cv.addEventListener('pointerdown',e=>{
  cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});lastPinch=null;hideHint();
@@ -499,9 +544,9 @@ cv.addEventListener('pointermove',e=>{
  if(!ptrs.has(e.pointerId))return;
  const p=ptrs.get(e.pointerId);const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
  if(pressAt&&Math.hypot(e.clientX-pressAt.x,e.clientY-pressAt.y)>8){clearTimeout(pressT);pressAt=null}
- if(ptrs.size===1){S.c[0]-=dx*dpr/M*S.s;S.c[1]+=dy*dpr/M*S.s;moved()}
+ if(ptrs.size===1){hcMove(-dx*dpr/M*S.s,dy*dpr/M*S.s);moved()}
  else if(ptrs.size===2){clearTimeout(pressT);const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
-  if(lastPinch){S.c[0]-=(mx-lastPinch.mx)*dpr/M*S.s;S.c[1]+=(my-lastPinch.my)*dpr/M*S.s;zoomAt(mx,my,lastPinch.d/d)}
+  if(lastPinch){hcMove(-(mx-lastPinch.mx)*dpr/M*S.s,(my-lastPinch.my)*dpr/M*S.s);zoomAt(mx,my,lastPinch.d/d)}
   lastPinch={d,mx,my}}
 });
 const up=e=>{ptrs.delete(e.pointerId);lastPinch=null;clearTimeout(pressT);pressAt=null};
@@ -693,8 +738,8 @@ addEventListener('keydown',e=>{
 // ---------- dive ----------
 let spot=Math.floor(Math.random()*SPOTS.length),hop=0;
 function jump(){
- if(S.f===0){spot=(spot+1+Math.floor(Math.random()*(SPOTS.length-1)))%SPOTS.length;S.c=[...SPOTS[spot]];S.s=3}
- else{const f=FORMS[S.f];S.c=[...f.c];S.s=f.s}
+ if(S.f===0){spot=(spot+1+Math.floor(Math.random()*(SPOTS.length-1)))%SPOTS.length;hcSet(SPOTS[spot]);S.s=3}
+ else{const f=FORMS[S.f];hcSet(f.c);S.s=f.s}
  hop=1;newRiff()}
 
 // ---------- riff generator ----------
@@ -836,7 +881,7 @@ const LESSONS=[
   show:()=>go(9,[0,0],3,null,()=>{pal('Pastel Dawn');S.anim=true})},
  {t:'How deep can we go?',
   k:'<p>The Mandelbrot set never runs out of detail, so you could zoom forever. Your screen runs out first. Dive keeps falling until the numbers get too small for the graphics chip, then jumps somewhere new.</p>',
-  d:'<p>The graphics chip uses 32-bit floating-point numbers, which keep about 7 significant digits. Past about 100,000× zoom, neighboring pixels round to the same number and the picture turns blocky.</p><p>Deep-zoom programs switch to arbitrary-precision arithmetic, and use a trick called perturbation: compute one point very precisely, then describe the pixels around it as small differences from it. Explorers have zoomed past 10<sup>1000</sup>×, and the detail keeps coming.</p>',
+  d:'<p>The graphics chip uses 32-bit floating-point numbers, which keep about 7 significant digits. Past about 100,000× zoom, neighboring pixels round to the same number and the picture turns blocky.</p><p>Deep-zoom programs use a trick called perturbation: compute one point very precisely, then describe the pixels around it as small differences from it. Brotfall does this for the Mandelbrot set, down to about 10<sup>30</sup>×. Dedicated explorers have gone past 10<sup>1000</sup>×, and the detail keeps coming.</p>',
   show:()=>{if(S.f!==0){S.f=0;S.p=[0,0]}jump();setDive(true);pal('Ocean');S.anim=true}}
 ];
 
@@ -870,7 +915,7 @@ function probe(){
  }
  return {flat:dark>=n*.92||busy<Math.max(4,n*.004),tx:sw?swx/sw:null,ty:sw?swy/sw:null};
 }
-function glideTo(v,dur){glide={from:view(),to:v,t0:performance.now(),dur:dur||1600};boring=-3;$('rescue').classList.remove('on')}
+function glideTo(v,dur){glide={from:view(),to:v,fh:HC,th:v.hc?{x:BigInt(v.hc[0]),y:BigInt(v.hc[1])}:{x:n2b(v.c[0]),y:n2b(v.c[1])},t0:performance.now(),dur:dur||1600};boring=-3;$('rescue').classList.remove('on')}
 function rescue(auto){
  if(lastGood&&lastGood.f===S.f&&!rescueTried){rescueTried=true;HIST.push(view());glideTo({...lastGood,s:Math.min(FORMS[S.f].s,lastGood.s*3)});toast(auto?'Backing out to the good stuff':'Back to the good stuff');return}
  rescueTried=false;
@@ -883,7 +928,7 @@ function look(){
  const r=probe();
  if(flying()){
   if(S.tour&&r.flat){if(S.bOn){S.bOn=false;S.mut=false;S.inv=false;syncUI();return}if(performance.now()-tourT>8000){tourT=performance.now();tourStep();return}}
-  if(r.tx!=null&&!r.flat){const w=glToWorld(r.tx/PW*W,r.ty/PH*H);aim=aim?[aim[0]+(w[0]-aim[0])*.35,aim[1]+(w[1]-aim[1])*.35]:w}
+  if(r.tx!=null&&!r.flat){const o=glOff(r.tx/PW*W,r.ty/PH*H),w={x:HC.x+n2b(o[0]),y:HC.y+n2b(o[1])};aim=aim?{x:aim.x+n2b(b2n(w.x-aim.x)*.35),y:aim.y+n2b(b2n(w.y-aim.y)*.35)}:w}
   if(r.flat&&!diveOut){diveOut=true;aim=null}
   else if(!r.flat&&diveOut&&!outFloor)diveOut=false;
   return;
@@ -908,14 +953,14 @@ function frame(now){
  flash*=Math.pow(.02,dt*(reduce?6:2.5));
  if(S.tour&&!ptrs.size&&now-tourT>40000){tourT=now;tourStep()}
  if(glide){const k=Math.min(1,(now-glide.t0)/glide.dur),e2=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2,a=glide.from,b=glide.to;
-  S.c=[a.c[0]+(b.c[0]-a.c[0])*e2,a.c[1]+(b.c[1]-a.c[1])*e2];S.s=Math.exp(Math.log(a.s)+(Math.log(b.s)-Math.log(a.s))*e2);
+  {const t=BigInt(Math.round(e2*1073741824)),h0=glide.fh,h1=glide.th;HC={x:h0.x+((h1.x-h0.x)*t>>30n),y:h0.y+((h1.y-h0.y)*t>>30n)};hcSync()}S.s=Math.exp(Math.log(a.s)+(Math.log(b.s)-Math.log(a.s))*e2);
   if(k>=1){glide=null;newRiff()}}
  // fly in: eased zoom speed and eased drift toward the detail, measured in screens per second
  if(flying()&&!ptrs.size&&!glide){
   const zT=diveOut?1.4:-(reduce?.2:S.tour?.3:.55);zv+=(zT-zv)*Math.min(1,dt*.9);S.s*=Math.pow(2,zv*dt);
-  let tx=0,ty=0;if(aim){tx=(aim[0]-S.c[0])/S.s*.8;ty=(aim[1]-S.c[1])/S.s*.8;const m=Math.hypot(tx,ty),cap=.16;if(m>cap){tx*=cap/m;ty*=cap/m}}
-  const kk=Math.min(1,dt*1.6);pvs[0]+=(tx-pvs[0])*kk;pvs[1]+=(ty-pvs[1])*kk;S.c[0]+=pvs[0]*S.s*dt;S.c[1]+=pvs[1]*S.s*dt;
-  if(S.s<2.5e-5&&!diveOut){diveOut=true;outFloor=true;aim=null;toast('Deepest point. Floating back up.')}
+  let tx=0,ty=0;if(aim){tx=b2n(aim.x-HC.x)/S.s*.8;ty=b2n(aim.y-HC.y)/S.s*.8;const m=Math.hypot(tx,ty),cap=.16;if(m>cap){tx*=cap/m;ty*=cap/m}}
+  const kk=Math.min(1,dt*1.6);pvs[0]+=(tx-pvs[0])*kk;pvs[1]+=(ty-pvs[1])*kk;hcMove(pvs[0]*S.s*dt,pvs[1]*S.s*dt);
+  if(S.s<floorS()&&!diveOut){diveOut=true;outFloor=true;aim=null;toast('Deepest point. Floating back up.')}
   if(outFloor&&S.s>=FORMS[S.f].s/8){outFloor=false;diveOut=false}
   if(S.s>FORMS[S.f].s*1.5){S.s=FORMS[S.f].s*1.5;diveOut=false;outFloor=false}
  }
@@ -928,26 +973,48 @@ function frame(now){
 }
 let lastDepth=0;
 let P0={};
+const DEEP_AT=2e-4,DEEP_FLOOR=3e-30;
+const deepOn=()=>!!prDeep&&S.f===0;
+const floorS=()=>deepOn()?DEEP_FLOOR:2.5e-5;
+// float32 encoding in four bytes: exponent byte, then sign bit and 23 mantissa bits
+function encF(v,a,o){if(!v||!isFinite(v)){a[o]=a[o+1]=a[o+2]=a[o+3]=0;return}
+ const sg=v<0?8388608:0;v=Math.abs(v);let e=Math.floor(Math.log2(v))+1,m=v/Math.pow(2,e);if(m>=1){m/=2;e++}else if(m<.5){m*=2;e--}
+ if(e<-126){a[o]=a[o+1]=a[o+2]=a[o+3]=0;return}e=Math.min(e,128);
+ const t=Math.min(8388607,Math.round((m-.5)*16777216))+sg;a[o]=e+127;a[o+1]=t>>>16&255;a[o+2]=t>>>8&255;a[o+3]=t&255}
+// the reference orbit, at the centre, with enough bits for the current depth
+function ensureRef(mi){
+ if(REF&&S.s>REF.s/4096&&(REF.esc||REF.len>mi+1)&&Math.abs(b2n(HC.x-REF.x)/S.s)<1.5&&Math.abs(b2n(HC.y-REF.y)/S.s)<1.5)return;
+ const prec=Math.min(PBN,Math.max(64,Math.ceil(-Math.log2(S.s))+64)),P=BigInt(prec),cut=BigInt(PBN-prec),cx=HC.x>>cut,cy=HC.y>>cut,lim=mi+2;
+ const rows=Math.ceil(lim*2/1024),buf=new Uint8Array(1024*rows*4),k52=P-52n,toD=b=>{const d=Number(b>>k52)/4503599627370496;return Math.abs(d)<1e-6?b2n(b,prec):d};
+ let x=0n,y=0n,n=0,esc=false;
+ for(;n<lim;n++){const xd=toD(x),yd=toD(y);encF(xd,buf,n*8);encF(yd,buf,n*8+4);
+  if(xd*xd+yd*yd>256){esc=true;n++;break}
+  const xx=x*x>>P,yy=y*y>>P,xy=x*y>>P;x=xx-yy+cx;y=(xy<<1n)+cy}
+ gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,refTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1024,rows,0,gl.RGBA,gl.UNSIGNED_BYTE,buf);gl.activeTexture(gl.TEXTURE0);
+ REF={x:HC.x,y:HC.y,s:S.s,len:n,esc,rows};
+}
 function params(){
  const B=S.B&&S.bOn?S.B:view(),bOn=!!(S.B&&S.bOn),depth=Math.log10(FORMS[S.f].s/S.s),depthB=bOn?Math.log10(FORMS[B.f].s/B.s):0;
- const cap=S.quality==='high'?900:Math.round(350+550*Math.min(1,rs*mf));
- return {B,bOn,mi:Math.min(cap,Math.max(150,150+Math.max(depth,depthB)*110)),lg:PALS[S.pal][2]==='acid'?0:1};
+ const deep=deepOn()&&S.s<DEEP_AT,cap=deep?(S.quality==='high'?3000:Math.round(800+2200*Math.min(1,rs*mf))):S.quality==='high'?900:Math.round(350+550*Math.min(1,rs*mf));
+ return {B,bOn,deep,mi:Math.min(cap,Math.max(150,150+Math.max(depth,depthB)*110)),lg:PALS[S.pal][2]==='acid'?0:1};
 }
 function compute(fb,w,h){
- const q=P0,B=q.B;
- gl.useProgram(prC);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,w,h);
+ const q=P0,B=q.B,u=q.deep?UD:U;
+ if(q.deep){ensureRef(q.mi);gl.useProgram(prDeep);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,refTex);gl.uniform1i(u.refT,2);
+  gl.uniform2f(u.dRef,b2n(HC.x-REF.x)/S.s,b2n(HC.y-REF.y)/S.s);gl.uniform1f(u.refLen,REF.len);gl.uniform1f(u.refH,REF.rows)}
+ else gl.useProgram(prC);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,w,h);
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,palTex);
- gl.uniform2f(U.res,w,h);gl.uniform2f(U.shf,shX*w/W,shY*h/H);
- gl.uniform2f(U.cA,S.c[0],S.c[1]);gl.uniform2f(U.pA,S.p[0],S.p[1]);gl.uniform1f(U.sA,S.s);gl.uniform1f(U.fA,S.f);
- gl.uniform2f(U.cB,B.c[0],B.c[1]);gl.uniform2f(U.pB,B.p[0],B.p[1]);gl.uniform1f(U.sB,B.s);gl.uniform1f(U.fB,B.f);
- gl.uniform1f(U.maxIt,q.mi);gl.uniform1f(U.lg,q.lg);gl.uniform1f(U.dens,S.dens);gl.uniform1f(U.curve,curveVal());gl.uniform1f(U.detail,S.detail);
- gl.uniform1f(U.bOn,q.bOn?1:0);gl.uniform1f(U.inv,S.inv?1:0);gl.uniform1f(U.mut,S.mut&&q.bOn?1:0);
+ gl.uniform2f(u.res,w,h);gl.uniform2f(u.shf,shX*w/W,shY*h/H);
+ gl.uniform2f(u.cA,S.c[0],S.c[1]);gl.uniform2f(u.pA,S.p[0],S.p[1]);gl.uniform1f(u.sA,S.s);gl.uniform1f(u.fA,S.f);
+ gl.uniform2f(u.cB,B.c[0],B.c[1]);gl.uniform2f(u.pB,B.p[0],B.p[1]);gl.uniform1f(u.sB,B.s);gl.uniform1f(u.fB,B.f);
+ gl.uniform1f(u.maxIt,q.mi);gl.uniform1f(u.lg,q.lg);gl.uniform1f(u.dens,S.dens);gl.uniform1f(u.curve,curveVal());gl.uniform1f(u.detail,S.detail);
+ gl.uniform1f(u.bOn,q.bOn?1:0);gl.uniform1f(u.inv,S.inv?1:0);gl.uniform1f(u.mut,S.mut&&q.bOn?1:0);
  gl.drawArrays(gl.TRIANGLES,0,3);
 }
 let perfN=0,perfSum=0,perfT=0,idleN=0,idleSum=0,stillAt=0;
 function render(now,raw){
  P0=params();const q=P0,B=q.B;
- const key=[S.c[0],S.c[1],S.s,S.f,S.p[0],S.p[1],q.bOn?[B.c[0],B.c[1],B.s,B.f,B.p[0],B.p[1]].join():0,S.inv,S.mut,S.detail,S.curve,S.dens,q.lg,q.mi,TW,TH,Math.round(shX*2),Math.round(shY*2)].join();
+ const key=[hcVer,S.c[0],S.c[1],S.s,S.f,S.p[0],S.p[1],q.bOn?[B.c[0],B.c[1],B.s,B.f,B.p[0],B.p[1]].join():0,S.inv,S.mut,S.detail,S.curve,S.dens,q.lg,q.mi,TW,TH,Math.round(shX*2),Math.round(shY*2)].join();
  if(key!==lastKey){lastKey=key;lastChange=now}
  const still=now-lastChange>200;let computed=false;var stillNow=still;
  // the heavy maths only runs when the view changes; a sharp pass follows once it settles
@@ -983,7 +1050,7 @@ if(kiosk){$('start').classList.add('gone');S.seen=true;S.ui='hidden';document.bo
   // browsers may hold sound until the first touch or key press
   const wake=()=>{if(ctx&&ctx.state==='suspended')ctx.resume();removeEventListener('pointerdown',wake);removeEventListener('keydown',wake)};
   addEventListener('pointerdown',wake);addEventListener('keydown',wake)}}
-setQuality(S.quality);loadPal();HIST.push(view());showView('home');if(precNote)setTimeout(()=>toast(precNote),2500);syncUI();newRiff();requestAnimationFrame(frame);
+hcSet(S.c);setQuality(S.quality);loadPal();HIST.push(view());showView('home');if(precNote)setTimeout(()=>toast(precNote),2500);syncUI();newRiff();requestAnimationFrame(frame);
 }
 </script>
 </body>
