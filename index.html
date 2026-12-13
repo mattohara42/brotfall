@@ -411,14 +411,16 @@ float esc(vec2 p,float fv,vec2 par,float sc){
 uniform sampler2D refT;uniform vec2 dRef;uniform float refLen,refH;
 float dec(vec4 t){vec4 b=floor(t*255.+.5);if(b.r<.5)return 0.;float v=b.g*65536.+b.b*256.+b.a;float sg=v>=8388608.?-1.:1.;v=mod(v,8388608.);return sg*(.5+v/16777216.)*exp2(b.r-127.);}
 vec2 refZ(float m){float t=2.*m,y=floor(t/1024.),x=t-y*1024.,v=(y+.5)/refH;return vec2(dec(texture2D(refT,vec2((x+.5)/1024.,v))),dec(texture2D(refT,vec2((x+1.5)/1024.,v))));}
+float unres=0.;
 float escDeep(vec2 q){
+ bool inside=false;
  vec2 dc=(q+dRef)*sA,dz=vec2(0.),Z=vec2(0.),z=vec2(0.),der=vec2(0.),dd=vec2(1.,0.);float m=0.,n=0.,m2=0.,trap=1e9,de=0.;bool gone=false;
  for(int i=0;i<3000;i++){
   if(n>=maxIt)break;
   if(detail>1.5)der=2.*cm(Z+dz,der)+vec2(sA,0.);
   // inside a minibrot the orbit settles into a cycle and d(z)/d(z0) shrinks towards 0: stop early.
   // de counts factors of 1e10 so the running product neither overflows nor underflows.
-  if(n>0.){dd=2.*cm(Z+dz,dd);float a=dot(dd,dd);if(a>1e20){dd*=1e-10;de+=1.;}else if(a<1e-20){if(de<.5)break;dd*=1e10;de-=1.;}}
+  if(n>0.){dd=2.*cm(Z+dz,dd);float a=dot(dd,dd);if(a>1e20){dd*=1e-10;de+=1.;}else if(a<1e-20){if(de<.5){inside=true;break;}dd*=1e10;de-=1.;}}
   dz=cm(2.*Z+dz,dz)+dc;m+=1.;
   Z=refZ(m);z=Z+dz;m2=dot(z,z);
   trap=min(trap,min(abs(z.x),abs(z.y)));
@@ -427,7 +429,7 @@ float escDeep(vec2 q){
   n+=1.;
  }
  float st=detail>.5&&detail<1.5&&trap<.05?1.-trap/.05:0.;
- if(!gone)return st>0.?1.+mod(160.+90.*st,254.):0.;
+ if(!gone){if(!inside)unres=1.;return st>0.?1.+mod(160.+90.*st,254.):0.;}
  // der is scaled by the view size, so compare against the pixel size in view units
  if(detail>1.5){float de=.25*sqrt(m2)*log(m2)/max(length(der),1e-30);if(de<1.3/min(res.x,res.y))return 0.;}
  float v=idx(n+1.-log2(max(1.,.5*log2(m2))));
@@ -451,7 +453,11 @@ void main(){
   if(r>255.)r=a-b;if(r==0.)r=1.;if(r<1.)r=-r;
   v=mod(r,256.);
  }else if(inv>.5&&v>0.)v=256.-v;
+ #ifdef DEEP
+ gl_FragColor=vec4(floor(v)/255.,fract(v),unres,1.);
+ #else
  gl_FragColor=vec4(floor(v)/255.,fract(v),0.,1.);
+ #endif
 }`;
 // colour pass: recolours the stored escape values every frame, with wrap-aware smoothing
 const DFS=`precision highp float;
@@ -510,7 +516,8 @@ function makeTargets(){
 
 let W=0,H=0,M=1,dpr=1,needDraw=true,drawnKey='',drawnFrac=1,lastKey='',lastChange=0;
 function resize(){dpr=Math.min(window.devicePixelRatio||1,1.5)*cs;W=Math.max(1,Math.round(innerWidth*dpr));H=Math.max(1,Math.round(innerHeight*dpr));M=Math.max(1,Math.min(W,H));cv.width=W;cv.height=H;makeTargets();layout()}
-cv.addEventListener('webglcontextlost',e=>{e.preventDefault();glOK=false});
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();glOK=false;resets++;itB=1;if(S.quality!=='low'){rs=Math.max(.35,rs*.7);mf=Math.max(.3,mf*.7)}toast('The graphics chip reset, so Brotfall is easing off')});
+let resets=0;
 cv.addEventListener('webglcontextrestored',()=>{initGL();loadPal();makeTargets()});
 const ro=new ResizeObserver(resize);ro.observe(document.body);
 
@@ -906,14 +913,16 @@ function probe(){
  // only look at the part of the screen nobody's controls are covering
  const sx=PW/innerWidth,sy=PH/innerHeight,x0=Math.max(1,Math.floor(vis.x0*sx)),x1=Math.min(PW-1,Math.ceil(vis.x1*sx)),yb=Math.max(1,Math.floor(PH-vis.y1*sy)),yt=Math.min(PH-1,Math.ceil(PH-vis.y0*sy));
  const mx=(x0+x1)/2,my=(yb+yt)/2,sg=PH*.42,thr=2+2*S.dens;
- let n=0,dark=0,busy=0,sw=0,swx=0,swy=0;
+ let n=0,dark=0,busy=0,sw=0,swx=0,swy=0,ur=0;
  const wd=(a,b)=>{const d=Math.abs(a-b);return Math.min(d,254-d)};
  for(let y=yb;y<yt;y++)for(let x=x0;x<x1;x++){
-  const i=(y*PW+x)*4;n++;if(pbuf[i]===0){dark++;continue}
+  const i=(y*PW+x)*4;n++;if(pbuf[i]===0){dark++;if(pbuf[i+2]>127)ur++;continue}
   const r=i+4,u=i+PW*4;let d=Math.max(pbuf[r]===0?40:wd(pbuf[i],pbuf[r]),pbuf[u]===0?40:wd(pbuf[i],pbuf[u]));
   if(d>thr){busy++;const w=d*Math.exp(-((x-mx)**2+(y-my)**2)/(2*sg*sg));sw+=w;swx+=w*x;swy+=w*y}
  }
- return {flat:dark>=n*.92||busy<Math.max(4,n*.004),tx:sw?swx/sw:null,ty:sw?swy/sw:null};
+ // deep views: raise the iteration limit while many pixels are still unresolved, ease it back when few are
+ ur/=n;if(P0.deep){if(ur>.03)itB=Math.min(3,itB*1.2);else if(ur<.005)itB=Math.max(1,itB*.97)}else itB=1;
+ return {flat:!(P0.deep&&ur>.1&&itB<3)&&(dark>=n*.92||busy<Math.max(4,n*.004)),tx:sw?swx/sw:null,ty:sw?swy/sw:null};
 }
 function glideTo(v,dur){glide={from:view(),to:v,fh:HC,th:v.hc?{x:BigInt(v.hc[0]),y:BigInt(v.hc[1])}:{x:n2b(v.c[0]),y:n2b(v.c[1])},t0:performance.now(),dur:dur||1600};boring=-3;$('rescue').classList.remove('on')}
 function rescue(auto){
@@ -973,7 +982,7 @@ function frame(now){
 }
 let lastDepth=0;
 let P0={};
-const DEEP_AT=2e-4,DEEP_FLOOR=3e-30;
+const DEEP_AT=2e-4,DEEP_FLOOR=3e-30;let itB=1;
 const deepOn=()=>!!prDeep&&S.f===0;
 const floorS=()=>deepOn()?DEEP_FLOOR:2.5e-5;
 // float32 encoding in four bytes: exponent byte, then sign bit and 23 mantissa bits
@@ -984,7 +993,7 @@ function encF(v,a,o){if(!v||!isFinite(v)){a[o]=a[o+1]=a[o+2]=a[o+3]=0;return}
 // the reference orbit, at the centre, with enough bits for the current depth
 function ensureRef(mi){
  if(REF&&S.s>REF.s/4096&&(REF.esc||REF.len>mi+1)&&Math.abs(b2n(HC.x-REF.x)/S.s)<1.5&&Math.abs(b2n(HC.y-REF.y)/S.s)<1.5)return;
- const prec=Math.min(PBN,Math.max(64,Math.ceil(-Math.log2(S.s))+64)),P=BigInt(prec),cut=BigInt(PBN-prec),cx=HC.x>>cut,cy=HC.y>>cut,lim=mi+2;
+ const prec=Math.min(PBN,Math.max(64,Math.ceil(-Math.log2(S.s))+64)),P=BigInt(prec),cut=BigInt(PBN-prec),cx=HC.x>>cut,cy=HC.y>>cut,lim=Math.min(3002,Math.round(mi*1.5)+100);
  const rows=Math.ceil(lim*2/1024),buf=new Uint8Array(1024*rows*4),k52=P-52n,toD=b=>{const d=Number(b>>k52)/4503599627370496;return Math.abs(d)<1e-6?b2n(b,prec):d};
  let x=0n,y=0n,n=0,esc=false;
  for(;n<lim;n++){const xd=toD(x),yd=toD(y);encF(xd,buf,n*8);encF(yd,buf,n*8+4);
@@ -996,7 +1005,8 @@ function ensureRef(mi){
 function params(){
  const B=S.B&&S.bOn?S.B:view(),bOn=!!(S.B&&S.bOn),depth=Math.log10(FORMS[S.f].s/S.s),depthB=bOn?Math.log10(FORMS[B.f].s/B.s):0;
  const deep=deepOn()&&S.s<DEEP_AT,cap=deep?(S.quality==='high'?3000:Math.round(800+2200*Math.min(1,rs*mf))):S.quality==='high'?900:Math.round(350+550*Math.min(1,rs*mf));
- return {B,bOn,deep,mi:Math.min(cap,Math.max(150,150+Math.max(depth,depthB)*110)),lg:PALS[S.pal][2]==='acid'?0:1};
+ const base=Math.max(150,150+Math.max(depth,depthB)*110);
+ return {B,bOn,deep,mi:deep?Math.round(Math.min(3000,cap*itB,base*itB)):Math.min(cap,base),lg:PALS[S.pal][2]==='acid'?0:1};
 }
 function compute(fb,w,h){
  const q=P0,B=q.B,u=q.deep?UD:U;
@@ -1028,12 +1038,12 @@ function render(now,raw){
  }
  // automatic quality, three dials: motion sharpness (mf) from moving frames, still sharpness (rs) from the one-off
  // sharp redraw after the view settles, and canvas scale (cs) from plain recolour frames
- if(S.quality==='auto'&&raw<1){
+ if(S.quality==='auto'&&raw<4&&!document.hidden){
   if(stillAt){if(raw>.35&&rs>.35){rs=Math.max(.35,rs*.8);makeTargets();save()}else if(raw<.09&&rs<1){rs=Math.min(1,rs*1.1);makeTargets();save()}stillAt=0}
   if(computed&&!stillNow){perfN++;perfSum+=raw}else if(!computed){idleN++;idleSum+=raw}
   if(computed&&drawnFrac===1&&stillNow)stillAt=now;
   if(now-perfT>1500){
-   if(perfN>=6){const a=perfSum/perfN;if(a>.034)mf=Math.max(.25,mf*.85);else if(a<.02)mf=Math.min(1,mf*1.1)}
+   if(perfN>=6||perfN&&perfSum/perfN>.2){const a=perfSum/perfN;if(a>.034)mf=Math.max(.25,mf*.85);else if(a<.02)mf=Math.min(1,mf*1.1)}
    if(idleN>=20&&idleSum/idleN>.03&&cs>.5){cs=Math.max(.5,cs-.25);resize()}
    perfN=perfSum=idleN=idleSum=0;perfT=now;$('qInfo').textContent=qText()}
  }
