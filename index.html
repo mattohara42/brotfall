@@ -305,7 +305,8 @@ const FORMS=[
  {n:'Burning Ship',c:[-.4,.45],s:2.8,p:[0,0]},
  {n:'Tricorn',c:[-.3,0],s:3.4,p:[0,0]},
  {n:'Celtic',c:[-.45,0],s:3.2,p:[0,0]},
- {n:'Buffalo',c:[-.45,.35],s:3.2,p:[0,0]}
+ {n:'Buffalo',c:[-.45,.35],s:3.2,p:[0,0]},
+ {n:'Sierpinski',c:[.5,.43],s:1.1,p:[0,0]}
 ];
 // t: the one-line caption shown when the Tour (or a tap) arrives somewhere
 const PRESETS=[
@@ -326,6 +327,8 @@ const PRESETS=[
  {n:'The Burning Ship',d:'Burning Ship',f:11,c:[-1.758,.047],s:.125,t:'Taking absolute values before squaring builds masts, rigging and flames.'},
  {n:'Tricorn',d:'Tricorn',f:12,c:[-.3,0],s:3.4,p:[0,0],t:'Squaring the mirror image of z each step gives three corners instead of a heart.'},
  {n:'Celtic Knots',d:'Celtic',f:13,c:[-.45,0],s:3.2,p:[0,0],t:'Folding one part of each step back on itself turns the set into knotwork.'},
+ {n:'Sierpinski Gasket',d:'Sierpinski',f:15,c:[.5,.43],s:1.1,p:[0,0],t:'Wacław Sierpiński described it in 1915: keep cutting the middle out of every triangle, forever.'},
+ {n:'Gasket Corner',d:'Sierpinski',f:15,c:[.13,.07],s:.22,p:[0,0],t:'Every corner is an exact smaller copy of the whole triangle, at every size.'},
  {n:'Buffalo',d:'Buffalo',f:14,c:[-.45,.35],s:3.2,p:[0,0],t:'Folding both parts of each step gives horns and a shaggy coat.'}
 ];
 const SPOTS=[[-.743643887,.131825904],[-.7453,.1127],[.2925,.0149],[-1.25066,.02012],[-.16070135,1.0375665],[-.7746806,.1374168],[-1.7687788,.0017389],[.3602404,-.6413130],[-.0452407,.9868162],[.2549870,.0005077]];
@@ -401,6 +404,14 @@ float esc(vec2 p,float fv,vec2 par,float sc){
  int f=int(fv+.5);float px=sc/min(res.x,res.y);
  if(f==10){float x=.5,l=0.;for(int i=0;i<260;i++){float r=mod(float(i),2.)<1.?p.x:p.y;x=r*x*(1.-x);if(i>=40)l+=log(abs(r*(1.-2.*x))+1e-7);}
   l/=220.;if(l>0.)return 0.;return 1.+mod(shape(-l*40.)*3.,254.);}
+ // Sierpinski: skew to a right triangle, then double each step and fold back into the unit square.
+ // Points on the gasket stay put forever; everywhere else escapes after as many steps as its hole is deep.
+ if(f==15){vec2 w=vec2(p.x-p.y*.57735,p.y*1.1547);float n=0.,m2=0.;bool gone=false;
+  for(int i=0;i<300;i++){if(n>=maxIt)break;
+   if(w.y>.5)w=2.*w-vec2(0.,1.);else if(w.x>.5)w=2.*w-vec2(1.,0.);else w*=2.;
+   m2=dot(w,w);if(m2>256.){gone=true;break;}n+=1.;}
+  if(!gone)return 0.;
+  return idx(max(0.,n+1.-log2(sqrt(m2)/16.)));}
  if(f==9){vec2 z=p;float n=0.;for(int i=0;i<80;i++){vec2 z2=cm(z,z);vec2 fz=cm(z2,z)-vec2(1,0);if(dot(fz,fz)<1e-9)break;z-=cd(fz,3.*z2);n+=1.;}
   float root=floor(mod(atan(z.y,z.x)/2.0944+3.5,3.));return 1.+mod(root*85.+shape(n)*6.,254.);}
  bool mb=(f==0||f==6||f==7||f>=11);vec2 z=mb?(f==7?vec2(p.x,0.):vec2(0.)):p;vec2 c=mb?p:par;
@@ -628,7 +639,7 @@ const curveVal=()=>Math.pow(3,S.curve/100);
 function depthText(){const d=FORMS[S.f].s/S.s;return (d<1000?d.toFixed(d<10?1:0):d.toExponential(1).replace('e+','e'))+'× zoom'}
 const onoff=(id,on,lab)=>{const b=$(id);b.classList.toggle('on',on);b.textContent=on?(lab?lab[0]:'On'):(lab?lab[1]:'Off')};
 const SPEAK_ON='<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>',SPEAK_OFF='<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/>';
-const SHORT=['Mandelbrot','Julia','Sine','Cosine','Exponent','Logistic','Distort','Smear','Biomorph','Newton','Lyapunov','Ship','Tricorn','Celtic','Buffalo'];
+const SHORT=['Mandelbrot','Julia','Sine','Cosine','Exponent','Logistic','Distort','Smear','Biomorph','Newton','Lyapunov','Ship','Tricorn','Celtic','Buffalo','Sierpinski'];
 const MNAME={acid:'Acid house',downtempo:'Downtempo',ambient:'Ambient'};
 
 // ---------- layer 1: the dock ----------
