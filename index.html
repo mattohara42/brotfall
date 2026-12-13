@@ -37,11 +37,16 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 #c:active{cursor:grabbing}
 #toast{position:fixed;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);border-radius:999px;padding:6px 16px;font-size:14px;opacity:0;transition:opacity .4s;pointer-events:none;z-index:8;white-space:nowrap}
 #toast.on{opacity:1}
+#cap{position:fixed;left:max(16px,env(safe-area-inset-left));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 92px);z-index:5;max-width:min(440px,calc(100% - 32px));border-radius:16px;padding:12px 16px;opacity:0;transform:translateY(8px);transition:opacity 1.2s,transform 1.2s;pointer-events:none}
+#cap.on{opacity:1;transform:none}
+#cap b{display:block;font-size:19px;line-height:1.2}#cap span{display:block;color:var(--dim);font-size:14px;margin-top:4px;line-height:1.35}
+body[data-ui=hidden] #cap{bottom:max(18px,env(safe-area-inset-bottom))}
 #rescue{position:fixed;top:max(60px,calc(env(safe-area-inset-top) + 52px));left:50%;transform:translateX(-50%);display:none;align-items:center;gap:8px;border-radius:999px;padding:6px 6px 6px 16px;z-index:7;font-size:14px;white-space:nowrap}
 #rescue.on{display:flex}#rescue .b{min-height:38px}
 </style>
 <canvas id="c"></canvas>
 <div id="toast" class="glass" role="status"></div>
+<div id="cap" class="glass" aria-live="polite"><b id="capN"></b><span id="capD"></span></div>
 <div id="rescue" class="glass" role="status"><span>Not much to see here.</span><button class="b on" id="rescueBtn">Take me back</button><button class="ib" id="rescueX" aria-label="Dismiss"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 
 <style>
@@ -105,7 +110,7 @@ body[data-keys=on] #keys{display:block}
 </div>
 <div id="hint" class="glass" role="note"><span>Tap the <b>colour strip</b> or the <b>fractal's name</b> to change them. <b>More</b> has presets, music and lessons.</span><button class="b on" id="hintOk">Got it</button></div>
 <div id="keys" class="glass" aria-hidden="true">
- <div><b>Space</b>play or pause</div><div><b>R</b>reverse</div><div><b>C · ↑ ↓</b>colours</div><div><b>N</b>next fractal</div><div><b>+ −</b>flow speed</div><div><b>D · T</b>fly in, tour</div><div><b>0</b>reset view</div><div><b>Q</b>sound on or off</div><div><b>H</b>hide controls</div><div><b>K</b>these hints</div>
+ <div><b>Space</b>play or pause</div><div><b>R</b>reverse</div><div><b>C · ↑ ↓</b>colours</div><div><b>N</b>next fractal</div><div><b>+ −</b>flow speed</div><div><b>D · T</b>fly in, tour</div><div><b>0</b>reset view</div><div><b>Q</b>sound on or off</div><div><b>P</b>save picture</div><div><b>H</b>hide controls</div><div><b>K</b>these hints</div>
 </div>
 
 <style>
@@ -184,7 +189,8 @@ details.acc>summary small{flex:1;color:var(--dim);font-weight:500;font-size:13px
     <button class="tile" data-go="music"><svg class="i" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><b>Music</b><small id="tMusic">Off</small></button>
     <button class="tile" data-go="learn"><svg class="i" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5"/></svg><b>Learn</b><small>What is a fractal, anyway?</small></button>
     <button class="tile" id="tFly"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="9"/></svg><b>Fly in</b><small id="tFlyS">Off. Zoom forever on autopilot</small></button>
-    <button class="tile" id="tTour" style="grid-column:span 2"><svg class="i" viewBox="0 0 24 24"><path d="M3 12c3-6 6-6 9 0s6 6 9 0"/><circle cx="3" cy="12" r="1.5"/><circle cx="21" cy="12" r="1.5"/></svg><b>Tour</b><small id="tTourS">Off. Glide between favourite places on its own</small></button>
+    <button class="tile" id="tTour"><svg class="i" viewBox="0 0 24 24"><path d="M3 12c3-6 6-6 9 0s6 6 9 0"/><circle cx="3" cy="12" r="1.5"/><circle cx="21" cy="12" r="1.5"/></svg><b>Tour</b><small id="tTourS">Off. Glide between favourite places on its own</small></button>
+    <button class="tile" id="tPic"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 8"/></svg><b>Save picture</b><small>Keep this view as an image</small></button>
    </div>
    <button class="wide" data-go="settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span><b>All settings</b><small>Every palette, blending, saved views, sound details, keys</small></span><svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
   </div>
@@ -199,6 +205,9 @@ details.acc>summary small{flex:1;color:var(--dim);font-weight:500;font-size:13px
    <button class="choice" data-m="acid"><i></i><span><b>Acid house</b><small>A squelchy 303 bassline with kick and hats</small></span></button>
    <button class="choice" data-m="downtempo"><i></i><span><b>Downtempo</b><small>A relaxed beat, round bass and soft chords</small></span></button>
    <button class="choice" data-m="ambient"><i></i><span><b>Ambient</b><small>No drums. Slow pads and drifting bells</small></span></button>
+   <h4>Background sound</h4>
+   <div class="chips" data-bgs><button class="b" data-bg="off">None</button><button class="b" data-bg="rain">Rain</button><button class="b" data-bg="waves">Waves</button><button class="b" data-bg="stream">Stream</button></div>
+   <p class="note">Plays with any music, or on its own.</p>
    <div id="steps"></div>
    <p class="note">Every spot in the fractal writes its own tune. Move and it changes.</p>
    <div class="row"><button class="b" id="rerollBtn">New tune here</button></div>
@@ -250,6 +259,11 @@ details.acc>summary small{flex:1;color:var(--dim);font-weight:500;font-size:13px
     <p class="note" id="musicNote"></p>
     <div class="tog"><span>Drums</span><button class="b" id="beatBtn">On</button></div>
     <div class="tog"><span>303 voice<small>Light is easier on small computers like a Raspberry Pi</small></span><span class="chips" id="voice"><button class="b" data-vo="auto">Auto</button><button class="b" data-vo="full">Full</button><button class="b" data-vo="light">Light</button></span></div>
+    <h4>Pulse with the music</h4>
+    <div class="chips" id="pulse"><button class="b" data-pu="strong">Strong</button><button class="b" data-pu="gentle">Gentle</button><button class="b" data-pu="off">Off</button></div>
+    <p class="note">How much the picture brightens on each note. It eases off by itself over smooth, empty areas.</p>
+    <h4>Background sound</h4>
+    <div class="chips" data-bgs><button class="b" data-bg="off">None</button><button class="b" data-bg="rain">Rain</button><button class="b" data-bg="waves">Waves</button><button class="b" data-bg="stream">Stream</button></div>
     <label class="sl">Tempo <input type="range" id="bpm" min="60" max="160" value="128"><output id="bpmO">128</output></label>
     <div class="readout"><span id="riffI">Tune ----</span><span id="depthI"></span></div>
    </div></details>
@@ -257,10 +271,13 @@ details.acc>summary small{flex:1;color:var(--dim);font-weight:500;font-size:13px
     <h4>Quality</h4>
     <div class="chips" id="qual"><button class="b" data-q="auto">Automatic</button><button class="b" data-q="high">Sharp</button><button class="b" data-q="low">Fast</button></div>
     <p class="note" id="qInfo"></p>
+    <div class="tog"><span>Place names on the Tour<small>A short caption at each new place</small></span><button class="b" id="capBtn">On</button></div>
+    <div class="tog"><span>Soft edges<small>Darken the corners a little, like an old screen</small></span><button class="b" id="vigBtn">Off</button></div>
+    <div class="row"><button class="b" id="picBtn">Save picture</button></div>
     <div class="tog"><span>Show keyboard shortcuts<small>A small list in the top corner</small></span><button class="b" id="keysBtn">Off</button></div>
     <div class="tog"><span>Hide all controls<small>Bring them back with the corner button or H</small></span><button class="b" id="hideBtn2">Hide</button></div>
-    <p class="note">Kiosk or screensaver: add <code>#kiosk</code> to the address. It starts with the controls hidden and the Tour running. For music, use <code>#kiosk=acid</code>, <code>#kiosk=downtempo</code> or <code>#kiosk=ambient</code>.</p>
-    <div class="keylist"><b>Space</b><span>play or pause</span><b>R</b><span>reverse</span><b>C · ↑ ↓</b><span>colours</span><b>N</b><span>next fractal (Shift for previous)</span><b>+ −</b><span>flow speed</span><b>← →</b><span>colour curve</span><b>D · T</b><span>fly in, tour</span><b>0</b><span>reset view</span><b>G B I M</b><span>grab B, layer B, invert, mutate</span><b>S · ⌫</b><span>save view, go back</span><b>Q</b><span>sound on or off</span><b>H · K</b><span>hide controls, key hints</span><b>A · F</b><span>animate, freeze (the 1993 keys)</span></div>
+    <p class="note">Kiosk or screensaver: add <code>#kiosk</code> to the address. It starts with the controls hidden and the Tour running. For music, use <code>#kiosk=acid</code>, <code>#kiosk=downtempo</code> or <code>#kiosk=ambient</code>. Add a background sound with a plus, such as <code>#kiosk=ambient+rain</code>, or use <code>#kiosk=waves</code> on its own.</p>
+    <div class="keylist"><b>Space</b><span>play or pause</span><b>R</b><span>reverse</span><b>C · ↑ ↓</b><span>colours</span><b>N</b><span>next fractal (Shift for previous)</span><b>+ −</b><span>flow speed</span><b>← →</b><span>colour curve</span><b>D · T</b><span>fly in, tour</span><b>0</b><span>reset view</span><b>G B I M</b><span>grab B, layer B, invert, mutate</span><b>S · ⌫</b><span>save view, go back</span><b>Q</b><span>sound on or off</span><b>P</b><span>save picture</span><b>H · K</b><span>hide controls, key hints</span><b>A · F</b><span>animate, freeze (the 1993 keys)</span></div>
    </div></details>
   </div>
  </div>
@@ -283,22 +300,32 @@ const FORMS=[
  {n:'Distort II',c:[-.6,0],s:3,p:[0,0],m:1},
  {n:'Biomorph',c:[0,0],s:4,p:[.5,0]},
  {n:'Newton',c:[0,0],s:3,p:[0,0]},
- {n:'Lyapunov',c:[3.4,3.25],s:1.1,p:[0,0]}
+ {n:'Lyapunov',c:[3.4,3.25],s:1.1,p:[0,0]},
+ {n:'Burning Ship',c:[-.4,.45],s:2.8,p:[0,0]},
+ {n:'Tricorn',c:[-.3,0],s:3.4,p:[0,0]},
+ {n:'Celtic',c:[-.45,0],s:3.2,p:[0,0]},
+ {n:'Buffalo',c:[-.45,.35],s:3.2,p:[0,0]}
 ];
+// t: the one-line caption shown when the Tour (or a tap) arrives somewhere
 const PRESETS=[
- {n:'Seahorse Spiral',d:'Mandelbrot, deep',f:0,c:[-.7436439,.1318259],s:.006},
- {n:'Elephant Parade',d:'Mandelbrot',f:0,c:[.286,.0115],s:.012},
- {n:'Douady Rabbit',d:'Julia',f:1,c:[0,0],s:2.8,p:[-.123,.745]},
- {n:'Dendrite',d:'Julia',f:1,c:[0,0],s:3.2,p:[0,1]},
- {n:'Sine Lace',d:'Lambda sine',f:2,c:[0,0],s:7,p:[1,.4]},
- {n:'Cosine Cathedral',d:'Lambda cosine',f:3,c:[0,0],s:6,p:[2.95,0]},
- {n:'Exponential Hair',d:'Lambda exponent',f:4,c:[.6,0],s:5,p:[.38,0]},
- {n:'Logistic Lace',d:'Lambda z(1−z)',f:5,c:[.5,0],s:1.3,p:[2.6,1.1]},
- {n:'Squashed Brot',d:'Distort, D 0.7',f:6,c:[-.5,0],s:3.4,p:[.7,0]},
- {n:'Smeared Brot',d:'Distort II',f:7,c:[-.6,0],s:3,p:[0,0]},
- {n:'Bio Cells',d:'Biomorph',f:8,c:[0,0],s:4,p:[.5,0]},
- {n:'Newton Star',d:'Newton, z³ − 1',f:9,c:[0,0],s:3,p:[0,0]},
- {n:'Zircon Ribbons',d:'Lyapunov, AB',f:10,c:[3.4,3.25],s:1.1}
+ {n:'Seahorse Spiral',d:'Mandelbrot, deep',f:0,c:[-.7436439,.1318259],s:.006,t:'Curling tails in the valley between the main body and the round bulb to its left.'},
+ {n:'Elephant Parade',d:'Mandelbrot',f:0,c:[.286,.0115],s:.012,t:'A line of trunks marching along the right-hand edge of the main body.'},
+ {n:'Needle Minibrot',d:'Mandelbrot',f:0,c:[-1.7549,0],s:.035,t:'A tiny copy of the whole set, sitting on the long needle that points left.'},
+ {n:'Douady Rabbit',d:'Julia',f:1,c:[0,0],s:2.8,p:[-.123,.745],t:'A Julia set where every bulb grows two ears. Named after the mathematician Adrien Douady.'},
+ {n:'Dendrite',d:'Julia',f:1,c:[0,0],s:3.2,p:[0,1],t:'The Julia set for c = i. It is all branches, with no inside at all.'},
+ {n:'Sine Lace',d:'Lambda sine',f:2,c:[0,0],s:7,p:[1,.4],t:'Repeating λ·sin z. The lace is where points shoot off towards infinity.'},
+ {n:'Cosine Cathedral',d:'Lambda cosine',f:3,c:[0,0],s:6,p:[2.95,0],t:'Repeating λ·cos z, with tall arches mirrored across the middle.'},
+ {n:'Exponential Hair',d:'Lambda exponent',f:4,c:[.6,0],s:5,p:[.38,0],t:'Repeating λ·eᶻ grows hairs: thin strands that reach all the way to infinity.'},
+ {n:'Logistic Lace',d:'Lambda z(1−z)',f:5,c:[.5,0],s:1.3,p:[2.6,1.1],t:'The logistic map, the same rule biologists use for populations that boom and crash.'},
+ {n:'Squashed Brot',d:'Distort, D 0.7',f:6,c:[-.5,0],s:3.4,p:[.7,0],t:'The Mandelbrot rule with one part of each step squashed, so the whole set leans.'},
+ {n:'Smeared Brot',d:'Distort II',f:7,c:[-.6,0],s:3,p:[0,0],t:'The Mandelbrot rule started from each point instead of from zero, which smears it.'},
+ {n:'Bio Cells',d:'Biomorph',f:8,c:[0,0],s:4,p:[.5,0],t:'Biomorphs, found by Clifford Pickover with an unusual escape test. They look like cells.'},
+ {n:'Newton Star',d:'Newton, z³ − 1',f:9,c:[0,0],s:3,p:[0,0],t:'Newton\'s method solving z³ = 1. Each colour shows which of the three answers a point finds.'},
+ {n:'Zircon Ribbons',d:'Lyapunov, AB',f:10,c:[3.4,3.25],s:1.1,t:'A Lyapunov fractal. Dark means calm and steady, bright means chaos.'},
+ {n:'The Burning Ship',d:'Burning Ship',f:11,c:[-1.758,.047],s:.125,t:'Taking absolute values before squaring builds masts, rigging and flames.'},
+ {n:'Tricorn',d:'Tricorn',f:12,c:[-.3,0],s:3.4,p:[0,0],t:'Squaring the mirror image of z each step gives three corners instead of a heart.'},
+ {n:'Celtic Knots',d:'Celtic',f:13,c:[-.45,0],s:3.2,p:[0,0],t:'Folding one part of each step back on itself turns the set into knotwork.'},
+ {n:'Buffalo',d:'Buffalo',f:14,c:[-.45,.35],s:3.2,p:[0,0],t:'Folding both parts of each step gives horns and a shaggy coat.'}
 ];
 const SPOTS=[[-.743643887,.131825904],[-.7453,.1127],[.2925,.0149],[-1.25066,.02012],[-.16070135,1.0375665],[-.7746806,.1374168],[-1.7687788,.0017389],[.3602404,-.6413130],[-.0452407,.9868162],[.2549870,.0005077]];
 
@@ -336,13 +363,13 @@ const PALS=[
 
 
 // ---------- state ----------
-const S={quality:'auto',rsL:0,voice:'auto',tour:false,dens:3,music:'acid',palName:'Aurora',custom:null,f:0,c:[-.6,0],s:3,p:[0,0],B:null,bOn:false,inv:false,mut:false,pal:0,spd:40,anim:true,dir:1,curve:0,detail:0,bpm:128,beat:true,playing:false,audioOK:false,dive:false,bars:0,reroll:0,ui:'dock',keys:false,auto:true,seen:false};
+const S={quality:'auto',rsL:0,voice:'auto',tour:false,dens:3,music:'acid',palName:'Aurora',custom:null,f:0,c:[-.6,0],s:3,p:[0,0],B:null,bOn:false,inv:false,mut:false,pal:0,spd:40,anim:true,dir:1,curve:0,detail:0,bpm:128,beat:true,playing:false,audioOK:false,dive:false,bars:0,reroll:0,ui:'dock',keys:false,auto:true,seen:false,pulse:'gentle',bg:'off',caps:true,vig:false};
 const LS=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
 const SV=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-{const s=LS('mandleAcid');if(s){for(const k of['palName','bpm','spd','beat','curve','detail','keys','auto','dens','music','custom','seen','quality','rsL','voice'])if(s[k]!=null)S[k]=s[k]}
+{const s=LS('mandleAcid');if(s){for(const k of['palName','bpm','spd','beat','curve','detail','keys','auto','dens','music','custom','seen','quality','rsL','voice','pulse','bg','caps','vig'])if(s[k]!=null)S[k]=s[k]}
  if(!['acid','downtempo','ambient'].includes(S.music))S.music='acid';
  if(S.custom){CUSTOM=S.custom;customFn=grad(CUSTOM)}S.pal=Math.max(0,PALS.findIndex(p=>p[0]===S.palName))}
-const save=()=>SV('mandleAcid',{quality:S.quality,rsL:S.quality==='auto'?rs:S.rsL,voice:S.voice,palName:PALS[S.pal][0],dens:S.dens,music:S.music,custom:S.custom,bpm:S.bpm,spd:S.spd,beat:S.beat,curve:S.curve,detail:S.detail,keys:S.keys,auto:S.auto,seen:S.seen});
+const save=()=>SV('mandleAcid',{quality:S.quality,rsL:S.quality==='auto'?rs:S.rsL,voice:S.voice,palName:PALS[S.pal][0],dens:S.dens,music:S.music,custom:S.custom,bpm:S.bpm,spd:S.spd,beat:S.beat,curve:S.curve,detail:S.detail,keys:S.keys,auto:S.auto,seen:S.seen,pulse:S.pulse,bg:S.bg,caps:S.caps,vig:S.vig});
 let VIEWS=LS('mandleAcidViews')||[];const HIST=[];
 // The centre is kept as BigInt fixed point (PBN bits after the point) so deep zooms can pan and zoom
 // without running out of digits. S.c is a plain-number copy for everything that doesn't need the precision.
@@ -375,7 +402,8 @@ float esc(vec2 p,float fv,vec2 par,float sc){
   l/=220.;if(l>0.)return 0.;return 1.+mod(shape(-l*40.)*3.,254.);}
  if(f==9){vec2 z=p;float n=0.;for(int i=0;i<80;i++){vec2 z2=cm(z,z);vec2 fz=cm(z2,z)-vec2(1,0);if(dot(fz,fz)<1e-9)break;z-=cd(fz,3.*z2);n+=1.;}
   float root=floor(mod(atan(z.y,z.x)/2.0944+3.5,3.));return 1.+mod(root*85.+shape(n)*6.,254.);}
- bool mb=(f==0||f==6||f==7);vec2 z=mb?(f==7?vec2(p.x,0.):vec2(0.)):p;vec2 c=mb?p:par;
+ bool mb=(f==0||f==6||f==7||f>=11);vec2 z=mb?(f==7?vec2(p.x,0.):vec2(0.)):p;vec2 c=mb?p:par;
+ if(f==11||f==14)c.y=-c.y; // the usual way up for the ship and the buffalo
  vec2 dz=f==0?vec2(0.):vec2(1.,0.);float n=0.,m2=0.,trap=1e9;bool gone=false;
  for(int i=0;i<1000;i++){
   if(float(i)>=maxIt)break;
@@ -386,6 +414,10 @@ float esc(vec2 p,float fv,vec2 par,float sc){
   else if(f==3)z=cm(par,ccos(z));
   else if(f==4)z=cm(par,cexp(z));
   else if(f==5)z=cm(par,cm(z,vec2(1,0)-z));
+  else if(f==11){vec2 a=abs(z);z=vec2(a.x*a.x-a.y*a.y,2.*a.x*a.y)+c;}
+  else if(f==12)z=vec2(z.x*z.x-z.y*z.y,-2.*z.x*z.y)+c;
+  else if(f==13)z=vec2(abs(z.x*z.x-z.y*z.y),2.*z.x*z.y)+c;
+  else if(f==14)z=abs(vec2(z.x*z.x-z.y*z.y,2.*z.x*z.y))+c;
   else z=cm(cm(z,z),z)-z+c;
   trap=min(trap,min(abs(z.x),abs(z.y)));m2=dot(z,z);
   if(f==2||f==3){if(abs(z.y)>50.){gone=true;break;}}
@@ -398,7 +430,7 @@ float esc(vec2 p,float fv,vec2 par,float sc){
  if(!gone)return st>0.?1.+mod(160.+90.*st,254.):0.;
  if(detail>1.5&&f<=1){float de=.5*sqrt(m2)*.5*log(m2)/max(length(dz),1e-9);if(de<px*1.3)return 0.;}
  float mu=n;
- if(f<=1||f>=5&&f<=7)mu=n+1.-log2(max(1.,.5*log2(m2)));
+ if(f<=1||f>=5&&f<=7||f>=11)mu=n+1.-log2(max(1.,.5*log2(m2)));
  if(f==8)return (abs(z.x)<10.||abs(z.y)<10.)?1.+mod(shape(n)*9.,254.):1.+mod(128.+shape(n)*3.,254.);
  float v=idx(mu);
  if(st>0.)v=1.+mod(v+110.*st,254.);
@@ -461,23 +493,29 @@ void main(){
 }`;
 // colour pass: recolours the stored escape values every frame, with wrap-aware smoothing
 const DFS=`precision highp float;
-uniform sampler2D cache,pal;uniform vec2 res,csz,tsz;uniform float off,flash;
-float dv(vec2 ij){ij=clamp(ij,vec2(0.),csz-1.);vec4 t=texture2D(cache,(ij+.5)/tsz);return t.r*255.+t.g;}
+uniform sampler2D cache,pal,prev;uniform vec2 res,csz,psz,tsz;uniform float off,flash,xf,vig;
+float dv(sampler2D t,vec2 sz,vec2 ij){ij=clamp(ij,vec2(0.),sz-1.);vec4 c=texture2D(t,(ij+.5)/tsz);return c.r*255.+c.g;}
 float uw(float x,float a){return x-a>127.?x-254.:a-x>127.?x+254.:x;}
-void main(){
- vec2 p=gl_FragCoord.xy/res*csz-.5,i0=floor(p),f=p-i0;
- float a=dv(i0),b=dv(i0+vec2(1.,0.)),c=dv(i0+vec2(0.,1.)),d=dv(i0+vec2(1.,1.)),v;
- if(a<1.||b<1.||c<1.||d<1.)v=dv(floor(p+.5));
+vec3 shade(sampler2D t,vec2 sz){
+ vec2 p=gl_FragCoord.xy/res*sz-.5,i0=floor(p),f=p-i0;
+ float a=dv(t,sz,i0),b=dv(t,sz,i0+vec2(1.,0.)),c=dv(t,sz,i0+vec2(0.,1.)),d=dv(t,sz,i0+vec2(1.,1.)),v;
+ if(a<1.||b<1.||c<1.||d<1.)v=dv(t,sz,floor(p+.5));
  else{v=mix(mix(a,uw(b,a),f.x),mix(uw(c,a),uw(d,a),f.x),f.y);v=1.+mod(v-1.,254.);}
- if(v<1.){gl_FragColor=vec4(vec3(.015+.05*flash),1.);return;}
- vec3 col=texture2D(pal,vec2((v+off*256.+.5)/256.,.5)).rgb;
- gl_FragColor=vec4(col*(1.+.3*flash),1.);
+ if(v<1.)return vec3(.015+.05*flash);
+ return texture2D(pal,vec2((v+off*256.+.5)/256.,.5)).rgb*(1.+.3*flash);
+}
+void main(){
+ vec3 col=shade(cache,csz);
+ // the previous picture dissolves away while the new one takes over
+ if(xf>.001)col=mix(col,shade(prev,psz),xf);
+ if(vig>.5){vec2 u=gl_FragCoord.xy/res;col*=clamp(pow(16.*u.x*u.y*(1.-u.x)*(1.-u.y),.22),0.,1.);}
+ gl_FragColor=vec4(col,1.);
 }`;
 
 
 // a tiny offscreen render of the same view, read back in one go to find where the detail is
 const PH=40;let PW=64,pfb=null,ptex=null,pbuf=null;
-let U={},UC={},UD={},prDeep=null,refTex=null,REF=null,prC=null,prD=null,palTex=null,cTex=null,cFb=null,glOK=false,TW=1,TH=1,cw=1,ch=1,precNote='';
+let U={},UC={},UD={},xTex=null,xFb=null,xsz=[1,1],xT0=0,xDur=0,prDeep=null,refTex=null,REF=null,prC=null,prD=null,palTex=null,cTex=null,cFb=null,glOK=false,TW=1,TH=1,cw=1,ch=1,precNote='';
 // rs: resolution of the stored fractal; mf: extra reduction while the view is moving; cs: canvas scale
 let rs=1,mf=1,cs=1;
 function sh(type,src){const o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o}
@@ -495,20 +533,28 @@ function initGL(){
   // the deep Mandelbrot program is optional: without highp, or if it won't compile, zooms stop where they always did
   prDeep=null;REF=null;if(prec==='highp')try{prDeep=mkProg('#define DEEP\n'+FS);for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut','refT','dRef','refLen','refH'])UD[k]=gl.getUniformLocation(prDeep,k);refTex=mkTex(1024,1,gl.NEAREST,gl.CLAMP_TO_EDGE)}catch(e){console.warn('Deep zoom unavailable',e);prDeep=null}
   for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut'])U[k]=gl.getUniformLocation(prC,k);
-  for(const k of['cache','pal','res','csz','tsz','off','flash'])UC[k]=gl.getUniformLocation(prD,k);
+  for(const k of['cache','pal','prev','res','csz','psz','tsz','off','flash','xf','vig'])UC[k]=gl.getUniformLocation(prD,k);
   const qb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,qb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
   palTex=mkTex(256,1,gl.LINEAR,gl.REPEAT);cTex=null;cFb=null;glOK=true;
  }catch(e){console.error(e);document.querySelector('.card p').textContent='The fractal shader failed to start in this browser.'}
 }
 if(gl)initGL();else document.querySelector('.card p').textContent='This browser has no WebGL, so the fractal cannot draw here.';
-function loadPal(){if(!glOK)return;const a=new Uint8Array(1024),fn=PALS[S.pal][1];for(let i=0;i<256;i++){const c=fn(i);for(let k=0;k<3;k++)a[i*4+k]=Math.max(0,Math.min(255,c[k]*255));a[i*4+3]=255}
+// palettes cross-fade instead of snapping: palCur is what is on screen, palTo where it is heading
+let palCur=null,palFrom=null,palTo=null,palT0=0,palDur=0;
+function palArr(){const a=new Float32Array(768),fn=PALS[S.pal][1];for(let i=0;i<256;i++){const c=fn(i);for(let k=0;k<3;k++)a[i*3+k]=Math.max(0,Math.min(1,c[k]))}return a}
+function upPal(f){const a=new Uint8Array(1024);for(let i=0;i<256;i++){for(let k=0;k<3;k++)a[i*4+k]=Math.round(f[i*3+k]*255);a[i*4+3]=255}
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,palTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,256,1,0,gl.RGBA,gl.UNSIGNED_BYTE,a);needDraw=true}
+function loadPal(dur){if(!glOK)return;const to=palArr();if(dur===undefined)dur=700;
+ if(!palCur||!dur||matchMedia('(prefers-reduced-motion: reduce)').matches){palCur=to;palTo=null;upPal(to);return}
+ palFrom=palCur.slice();palTo=to;palT0=performance.now();palDur=dur}
+function palStep(now){if(!palTo||!glOK)return;const k=Math.min(1,(now-palT0)/palDur),e=k*k*(3-2*k);for(let i=0;i<768;i++)palCur[i]=palFrom[i]+(palTo[i]-palFrom[i])*e;upPal(palCur);if(k>=1)palTo=null}
 
 function makeTargets(){
  if(!glOK)return;
  TW=Math.max(1,Math.round(W*rs));TH=Math.max(1,Math.round(H*rs));
  if(cTex)gl.deleteTexture(cTex);if(cFb)gl.deleteFramebuffer(cFb);cTex=mkTex(TW,TH,gl.NEAREST,gl.CLAMP_TO_EDGE);cFb=mkFb(cTex);
+ if(xTex)gl.deleteTexture(xTex);if(xFb)gl.deleteFramebuffer(xFb);xTex=mkTex(TW,TH,gl.NEAREST,gl.CLAMP_TO_EDGE);xFb=mkFb(xTex);xDur=0;
  PW=Math.max(16,Math.min(128,Math.round(PH*W/Math.max(1,H))));
  if(ptex)gl.deleteTexture(ptex);if(pfb)gl.deleteFramebuffer(pfb);ptex=mkTex(PW,PH,gl.NEAREST,gl.CLAMP_TO_EDGE);pfb=mkFb(ptex);pbuf=new Uint8Array(PW*PH*4);
  drawnKey='';needDraw=true;
@@ -518,7 +564,7 @@ let W=0,H=0,M=1,dpr=1,needDraw=true,drawnKey='',drawnFrac=1,lastKey='',lastChang
 function resize(){dpr=Math.min(window.devicePixelRatio||1,1.5)*cs;W=Math.max(1,Math.round(innerWidth*dpr));H=Math.max(1,Math.round(innerHeight*dpr));M=Math.max(1,Math.min(W,H));cv.width=W;cv.height=H;makeTargets();layout()}
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();glOK=false;resets++;itB=1;if(S.quality!=='low'){rs=Math.max(.35,rs*.7);mf=Math.max(.3,mf*.7)}toast('The graphics chip reset, so Brotfall is easing off')});
 let resets=0;
-cv.addEventListener('webglcontextrestored',()=>{initGL();loadPal();makeTargets()});
+cv.addEventListener('webglcontextrestored',()=>{initGL();loadPal(0);makeTargets()});
 const ro=new ResizeObserver(resize);ro.observe(document.body);
 
 // ---------- what part of the screen is actually visible ----------
@@ -569,14 +615,14 @@ const curveVal=()=>Math.pow(3,S.curve/100);
 function depthText(){const d=FORMS[S.f].s/S.s;return (d<1000?d.toFixed(d<10?1:0):d.toExponential(1).replace('e+','e'))+'× zoom'}
 const onoff=(id,on,lab)=>{const b=$(id);b.classList.toggle('on',on);b.textContent=on?(lab?lab[0]:'On'):(lab?lab[1]:'Off')};
 const SPEAK_ON='<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>',SPEAK_OFF='<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/>';
-const SHORT=['Mandelbrot','Julia','Sine','Cosine','Exponent','Logistic','Distort','Smear','Biomorph','Newton','Lyapunov'];
+const SHORT=['Mandelbrot','Julia','Sine','Cosine','Exponent','Logistic','Distort','Smear','Biomorph','Newton','Lyapunov','Ship','Tricorn','Celtic','Buffalo'];
 const MNAME={acid:'Acid house',downtempo:'Downtempo',ambient:'Ambient'};
 
 // ---------- layer 1: the dock ----------
 function togglePlay(){S.anim=!S.anim;syncUI();toast(S.anim?'Flowing':'Paused')}
 function reverse(){S.dir=-S.dir;syncUI();toast(S.dir>0?'Flowing inward':'Flowing outward')}
 function stepPal(d){S.pal=(S.pal+d+PALS.length)%PALS.length;loadPal();save();syncUI()}
-function stepForm(d){const i=(S.f+d+FORMS.length)%FORMS.length,f=FORMS[i];HIST.push(view());S.dive=false;setView({f:i,c:f.c,s:f.s,p:f.p});hop=1;toast(f.n)}
+function stepForm(d){const i=(S.f+d+FORMS.length)%FORMS.length,f=FORMS[i];HIST.push(view());S.dive=false;dissolve(700,()=>setView({f:i,c:f.c,s:f.s,p:f.p}));toast(f.n)}
 $('dPlay').onclick=togglePlay;$('dRev').onclick=reverse;
 $('dCol').onclick=()=>{stepPal(1);toast(PALS[S.pal][0])};
 $('dFrac').onclick=()=>stepForm(1);
@@ -602,8 +648,8 @@ $('tFly').onclick=()=>setDive(!S.dive);
 
 // presets
 $('presets').innerHTML=PRESETS.map((p,i)=>`<button class="b" data-i="${i}">${p.n}<span>${p.d}</span></button>`).join('');
-$('presets').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;const p=PRESETS[+b.dataset.i];HIST.push(view());S.dive=false;setView({f:p.f,c:p.c,s:p.s,p:p.p||FORMS[p.f].p});hop=1;toast(p.n)});
-function surprise(){const p=PRESETS[Math.floor(Math.random()*PRESETS.length)];HIST.push(view());S.dive=false;setView({f:p.f,c:p.c,s:p.s,p:p.p||FORMS[p.f].p});S.pal=Math.floor(Math.random()*PALS.length);loadPal();save();hop=1;toast(p.n+' in '+PALS[S.pal][0])}
+$('presets').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;const p=PRESETS[+b.dataset.i];HIST.push(view());S.dive=false;dissolve(900,()=>setView({f:p.f,c:p.c,s:p.s,p:p.p||FORMS[p.f].p}));caption(p.n,p.t,500)});
+function surprise(){const p=PRESETS[Math.floor(Math.random()*PRESETS.length)];HIST.push(view());S.dive=false;dissolve(900,()=>setView({f:p.f,c:p.c,s:p.s,p:p.p||FORMS[p.f].p}));S.pal=Math.floor(Math.random()*PALS.length);loadPal(1200);save();caption(p.n,p.t+' Colours: '+PALS[S.pal][0]+'.',500)}
 $('surpriseBtn').onclick=surprise;
 
 // music
@@ -615,7 +661,8 @@ function setMusic(m){
  syncUI();
 }
 document.querySelectorAll('[data-m]').forEach(b=>b.addEventListener('click',()=>setMusic(b.dataset.m)));
-const soundToggle=()=>{if(!S.audioOK)initAudio();else setPlay(!S.playing)};
+// the corner speaker silences everything, music and background, and brings back both
+const soundToggle=()=>{if(!S.audioOK){initAudio();return}if(S.playing||bgOut){setPlay(false);stopBg()}else{setPlay(true);if(S.bg!=='off')startBg()}};
 $('cSound').onclick=soundToggle;
 $('rerollBtn').onclick=()=>{S.reroll++;newRiff();toast('New tune')};
 const stepsEl=$('steps');stepsEl.innerHTML=Array.from({length:16},()=>'<i></i>').join('');const stepEls=[...stepsEl.children];
@@ -633,6 +680,11 @@ $('curve').oninput=e=>{S.curve=+e.target.value;$('curveO').textContent=curveVal(
 // settings: fractal
 $('forms').innerHTML=FORMS.map((f,i)=>`<button class="b" data-f="${i}">${f.n}</button>`).join('');
 $('forms').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b)stepForm(+b.dataset.f-S.f)});
+$('pulse').addEventListener('click',e=>{const b=e.target.closest('[data-pu]');if(b){S.pulse=b.dataset.pu;save();syncUI();toast('Pulse: '+b.textContent)}});
+document.querySelectorAll('[data-bg]').forEach(b=>b.addEventListener('click',()=>setBg(b.dataset.bg)));
+$('capBtn').onclick=()=>{S.caps=!S.caps;save();syncUI();if(!S.caps)$('cap').classList.remove('on')};
+$('vigBtn').onclick=()=>{S.vig=!S.vig;needDraw=true;save();syncUI()};
+$('picBtn').onclick=$('tPic').onclick=()=>savePic();
 $('detail').addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(b){S.detail=+b.dataset.d;save();syncUI()}});
 function resetView(){HIST.push(view());const f=FORMS[S.f];S.dive=false;setView({f:S.f,c:f.c,s:f.s,p:S.f===1?S.p:f.p});toast('Back to the whole '+f.n)}
 $('resetBtn').onclick=resetView;
@@ -671,7 +723,6 @@ function syncUI(){
  $('dPlayI').innerHTML=S.anim?'<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>':'<path d="M8 5v14l11-7z"/>';
  $('dRev').classList.toggle('on',S.dir<0);
  drawSw($('dSw'),S.pal);$('dColL').textContent=PALS[S.pal][0];$('dFracL').textContent=SHORT[S.f];
- $('cSoundI').innerHTML=S.playing?SPEAK_ON:SPEAK_OFF;$('cSound').setAttribute('aria-label',S.playing?'Turn sound off':'Turn sound on');
  $('tMusic').textContent=S.playing?MNAME[S.music]+', playing':'Off. Pick a style';
  $('tFly').classList.toggle('on',S.dive);$('tTour').classList.toggle('on',S.tour);$('tTourS').textContent=S.tour?'On. A new place every 40 seconds':'Off. Glide between favourite places on its own';
  document.querySelectorAll('[data-q]').forEach(x=>x.classList.toggle('on',x.dataset.q===S.quality));document.querySelectorAll('[data-vo]').forEach(x=>x.classList.toggle('on',x.dataset.vo===S.voice));$('tFlyS').textContent=S.dive?'On. Steering into detail':'Off. Zoom forever on autopilot';
@@ -688,6 +739,10 @@ function syncUI(){
  $('sumCol').textContent=PALS[S.pal][0];$('sumFrac').textContent=FORMS[S.f].n;$('sumBlend').textContent=S.bOn?'On':'Off';
  $('sumViews').textContent=VIEWS.length?VIEWS.length+' saved':'';$('sumSound').textContent=S.playing?MNAME[S.music]:'Off';
  $('depthI').textContent=depthText();
+ document.querySelectorAll('[data-pu]').forEach(x=>x.classList.toggle('on',x.dataset.pu===S.pulse));
+ document.querySelectorAll('[data-bg]').forEach(x=>x.classList.toggle('on',x.dataset.bg===S.bg));
+ onoff('capBtn',S.caps);onoff('vigBtn',S.vig);
+ const loud=S.playing||!!bgOut;$('cSoundI').innerHTML=loud?SPEAK_ON:SPEAK_OFF;$('cSound').setAttribute('aria-label',loud?'Turn sound off':'Turn sound on');
 }
 
 // quality, voice, tour
@@ -700,16 +755,41 @@ $('tTour').onclick=()=>setTour(!S.tour);
 function tourStep(){
  tourN++;const calm=PALS.map((p,i)=>i).filter(i=>S.music==='acid'&&S.playing?PALS[i][2]!=='mine':PALS[i][2]==='calm');
  const pool=PRESETS.filter(p=>tourN%3?p.f===S.f:p.f!==S.f),p=(pool.length?pool:PRESETS)[Math.floor(Math.random()*(pool.length||PRESETS.length))];
- S.pal=calm[Math.floor(Math.random()*calm.length)];loadPal();
+ S.pal=calm[Math.floor(Math.random()*calm.length)];loadPal(3500);
  const to={f:p.f,c:p.c,s:p.s,p:p.p||FORMS[p.f].p};
- // every other stop, blend in a second place as layer B
- if(tourN%2===0){const o=PRESETS.filter(x=>x!==p),b=o[Math.floor(Math.random()*o.length)];S.B={f:b.f,c:b.c,s:b.s,p:b.p||FORMS[b.f].p};S.bOn=true;S.inv=Math.random()<.3;S.mut=Math.random()<.35}
- else{S.bOn=false;S.mut=false;S.inv=false}
- aim=null;diveOut=false;outFloor=false;zv=0;pvs=[0,0];
- if(p.f===S.f&&JSON.stringify(to.p)===JSON.stringify(S.p)){HIST.push(view());glideTo(to,6000)}else{HIST.push(view());setView(to);hop=.6}
+ // two stops in every four blend in a second place as layer B (the same B for both)
+ const ph=tourN%4,bWas=S.bOn;let nb=null;
+ if(ph===2){const o=PRESETS.filter(x=>x!==p),b=o[Math.floor(Math.random()*o.length)];nb={B:{f:b.f,c:b.c,s:b.s,p:b.p||FORMS[b.f].p},on:true,inv:Math.random()<.3,mut:Math.random()<.35}}
+ else if(ph!==3)nb={B:S.B,on:false,inv:false,mut:false};
+ aim=null;diveOut=false;outFloor=false;zv=0;pvs=[0,0];HIST.push(view());
+ const same=p.f===S.f&&JSON.stringify(to.p)===JSON.stringify(S.p)&&(!nb||nb.on===bWas&&!nb.on);
+ // same fractal and layer B unchanged: travel there; anything else: dissolve from one picture into the next
+ if(same)glideTo(to,9000,true);
+ else dissolve(2800,()=>{if(nb){S.B=nb.B;S.bOn=nb.on;S.inv=nb.inv;S.mut=nb.mut}setView(to)});
+ caption(p.n,p.t,same?5000:1800);
  syncUI();
 }
+let capT=0;
+function caption(name,text,delay){clearTimeout(capT);const el=$('cap');el.classList.remove('on');if(!S.caps)return;
+ capT=setTimeout(()=>{$('capN').textContent=name;$('capD').textContent=text||'';el.classList.add('on');capT=setTimeout(()=>el.classList.remove('on'),8000)},delay||0)}
 const flying=()=>S.dive||S.tour;
+
+// ---------- save picture ----------
+// draw the current view sharp, then hand the canvas over as a PNG (share sheet on phones, download elsewhere)
+function savePic(){
+ if(!glOK){toast('Nothing to save yet');return}
+ const keep=rs;if(rs<1){rs=1;makeTargets()}
+ P0=params();cw=TW;ch=TH;compute(cFb,TW,TH);drawnKey='';drawnFrac=1;xDur=0;drawColour(0,0);
+ const d=FORMS[S.f].s/S.s,z=d<1000?Math.round(d)+'x':d.toExponential(1).replace('e+','e')+'x';
+ const name=('Brotfall '+FORMS[S.f].n+' '+z).replace(/[^A-Za-z0-9 ._-]/g,'')+'.png';
+ cv.toBlob(async b=>{
+  if(!b){toast('This browser would not save the picture');return}
+  const file=new File([b],name,{type:'image/png'});
+  try{if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Brotfall'});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Saved '+name);
+ },'image/png');
+ if(rs!==keep){rs=keep;makeTargets()}
+}
 
 // ---------- keys ----------
 addEventListener('keydown',e=>{
@@ -734,6 +814,7 @@ addEventListener('keydown',e=>{
  else if(k==='m'||k==='M')$('mutBtn').click();
  else if(k==='s'||k==='S')saveView();
  else if(k==='Backspace')goBack();
+ else if(k==='p'||k==='P')savePic();
  else if(k==='q'||k==='Q')soundToggle();
  else if(k==='h'||k==='H')setUI(S.ui==='hidden'?'dock':'hidden');
  else if(k==='k'||k==='K'||k==='?'){S.keys=!S.keys;save()}
@@ -769,7 +850,7 @@ const MUSIC={
 
 // ---------- audio: SQUELCH's 303 voice, with a simple fallback ----------
 let dly=null,bar=0,ctx,osc,flt,vca,master,noise,v303=null,next=0,si=0,prevSlide=false,sched=0;const q=[];
-async function initAudio(){
+async function initAudio(music){
  try{
   ctx=new (window.AudioContext||window.webkitAudioContext)();ctx.resume().catch(()=>{});
   master=ctx.createGain();master.gain.value=.7;
@@ -790,8 +871,43 @@ async function initAudio(){
    vca=ctx.createGain();vca.gain.value=0;const vol=ctx.createGain();vol.gain.value=.45;
    osc.connect(flt);flt.connect(vca);vca.connect(ws);ws.connect(vol);vol.connect(master);osc.start();
   }
-  S.audioOK=true;setPlay(true);
+  S.audioOK=true;if(music!==false)setPlay(true);if(S.bg!=='off'&&!bgOut)startBg();syncUI();
  }catch(e){$('riffI').textContent='Audio is not available in this browser'}
+}
+// ---------- background sounds: rain, waves, a stream, all shaped noise ----------
+let bgOut=null,bgNodes=[],bgTimer=0,bgBuf=null;
+function noise4(){if(!bgBuf){const n=ctx.sampleRate*4;bgBuf=ctx.createBuffer(1,n,ctx.sampleRate);const d=bgBuf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1}return bgBuf}
+function setBg(m){S.bg=m;save();if(m==='off'){stopBg();syncUI();return}
+ if(!S.audioOK)initAudio(false).then(startBg);else startBg();syncUI();toast(m[0].toUpperCase()+m.slice(1))}
+function stopBg(){clearInterval(bgTimer);bgTimer=0;if(!ctx)return;const nodes=bgNodes,g=bgOut;bgNodes=[];bgOut=null;
+ if(g){g.gain.setTargetAtTime(0,ctx.currentTime,.4);setTimeout(()=>{nodes.forEach(n=>{try{n.stop&&n.stop()}catch(e){}try{n.disconnect()}catch(e){}});g.disconnect()},2500)}syncUI()}
+function startBg(){
+ if(!ctx||!master)return;stopBg();const m=S.bg;if(m==='off')return;if(ctx.state==='suspended')ctx.resume();
+ const t=ctx.currentTime,out=ctx.createGain();out.gain.value=0;out.gain.setTargetAtTime(.5,t,1.2);out.connect(master);bgOut=out;
+ const keep=n=>{bgNodes.push(n);return n};
+ const src=()=>{const s=keep(ctx.createBufferSource());s.buffer=noise4();s.loop=true;s.start(t,Math.random()*3);return s};
+ const fil=(type,fr,q)=>{const x=keep(ctx.createBiquadFilter());x.type=type;x.frequency.value=fr;if(q)x.Q.value=q;return x};
+ const amp=v=>{const x=keep(ctx.createGain());x.gain.value=v;return x};
+ const lfo=(hz,depth,param)=>{const o=keep(ctx.createOscillator());o.frequency.value=hz;const a=amp(depth);o.connect(a);a.connect(param);o.start(t)};
+ const chain=(...n)=>{for(let i=0;i<n.length-1;i++)n[i].connect(n[i+1])};
+ if(m==='rain'){
+  chain(src(),fil('highpass',500),fil('lowpass',5200),amp(.09),out);
+  // scattered drops: short, bright ticks of noise
+  bgTimer=setInterval(()=>{if(!bgOut)return;const k=Math.random()*3|0;for(let i=0;i<k;i++){const tt=ctx.currentTime+Math.random()*.05,d=ctx.createBufferSource();d.buffer=noise4();
+   const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=1500+Math.random()*5000;bp.Q.value=6;const e=ctx.createGain();
+   e.gain.setValueAtTime(0,tt);e.gain.linearRampToValueAtTime(.05+Math.random()*.12,tt+.002);e.gain.exponentialRampToValueAtTime(.0005,tt+.04+Math.random()*.06);
+   d.connect(bp);bp.connect(e);e.connect(bgOut);d.start(tt,Math.random()*3,.12)}},60);
+ }else if(m==='waves'){
+  // two slow swells at different speeds: a low filter opens and the level rises with each wave
+  for(const hz of[.071,.113]){const lp=fil('lowpass',520),g=amp(.13);chain(src(),lp,g,out);lfo(hz,380,lp.frequency);lfo(hz,.11,g.gain)}
+  chain(src(),fil('highpass',2500),amp(.012),out);
+ }else{
+  chain(src(),fil('highpass',300),fil('lowpass',2600),amp(.045),out);
+  // babbling: a few narrow bands that wander quickly
+  const base=[620,1150,1900,3100],s=src(),bands=base.map(fr=>{const b=fil('bandpass',fr,5),g=amp(.11);chain(s,b,g,out);return b});
+  bgTimer=setInterval(()=>{if(!bgOut)return;const tt=ctx.currentTime;bands.forEach((b,i)=>b.frequency.setTargetAtTime(base[i]*(.7+Math.random()*.75),tt,.035))},80);
+ }
+ syncUI();
 }
 function setPlay(on){
  if(!ctx)return;S.playing=on;
@@ -922,9 +1038,11 @@ function probe(){
  }
  // deep views: raise the iteration limit while many pixels are still unresolved, ease it back when few are
  ur/=n;if(P0.deep){if(ur>.03)itB=Math.min(3,itB*1.2);else if(ur<.005)itB=Math.max(1,itB*.97)}else itB=1;
+ pulseT=Math.min(1,.3+busy/n*9);
  return {flat:!(P0.deep&&ur>.1&&itB<3)&&(dark>=n*.92||busy<Math.max(4,n*.004)),tx:sw?swx/sw:null,ty:sw?swy/sw:null};
 }
-function glideTo(v,dur){glide={from:view(),to:v,fh:HC,th:v.hc?{x:BigInt(v.hc[0]),y:BigInt(v.hc[1])}:{x:n2b(v.c[0]),y:n2b(v.c[1])},t0:performance.now(),dur:dur||1600};boring=-3;$('rescue').classList.remove('on')}
+function glideTo(v,dur,arc){const a=view(),la=Math.log(a.s),lb=Math.log(v.s),lp=Math.log(Math.max(a.s,v.s,Math.hypot(v.c[0]-a.c[0],v.c[1]-a.c[1])*1.8));
+ glide={from:a,to:v,arc:arc?Math.max(0,lp-(la+lb)/2):0,fh:HC,th:v.hc?{x:BigInt(v.hc[0]),y:BigInt(v.hc[1])}:{x:n2b(v.c[0]),y:n2b(v.c[1])},t0:performance.now(),dur:dur||1600};boring=-3;$('rescue').classList.remove('on')}
 function rescue(auto){
  if(lastGood&&lastGood.f===S.f&&!rescueTried){rescueTried=true;HIST.push(view());glideTo({...lastGood,s:Math.min(FORMS[S.f].s,lastGood.s*3)});toast(auto?'Backing out to the good stuff':'Back to the good stuff');return}
  rescueTried=false;
@@ -959,10 +1077,13 @@ function frame(now){
    if(cur>=0)stepEls[cur].classList.remove('now');cur=e.i;stepEls[cur].classList.add('now');
    const s=pat[e.i],fk=S.music==='acid'?1:.3;if(s.g)flash=Math.max(flash,(s.a?1:.45)*fk);if(S.beat&&S.music==='acid'&&e.i%4===0)flash=Math.max(flash,.7)}
  }
- flash*=Math.pow(.02,dt*(reduce?6:2.5));
+ flash*=Math.pow(.02,dt*(reduce?6:2.5));pulseE+=(pulseT-pulseE)*Math.min(1,dt*.7);palStep(now);
  if(S.tour&&!ptrs.size&&now-tourT>40000){tourT=now;tourStep()}
  if(glide){const k=Math.min(1,(now-glide.t0)/glide.dur),e2=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2,a=glide.from,b=glide.to;
-  {const t=BigInt(Math.round(e2*1073741824)),h0=glide.fh,h1=glide.th;HC={x:h0.x+((h1.x-h0.x)*t>>30n),y:h0.y+((h1.y-h0.y)*t>>30n)};hcSync()}S.s=Math.exp(Math.log(a.s)+(Math.log(b.s)-Math.log(a.s))*e2);
+  // an arc: rise out to where both places fit on screen, travel while wide, then sink in
+  const ec=glide.arc?(x=>x*x*(3-2*x))(Math.min(1,Math.max(0,(e2-.2)/.6))):e2;
+  {const t=BigInt(Math.round(ec*1073741824)),h0=glide.fh,h1=glide.th;HC={x:h0.x+((h1.x-h0.x)*t>>30n),y:h0.y+((h1.y-h0.y)*t>>30n)};hcSync()}
+  S.s=Math.exp(Math.log(a.s)+(Math.log(b.s)-Math.log(a.s))*e2+glide.arc*Math.sin(Math.PI*e2));
   if(k>=1){glide=null;newRiff()}}
  // fly in: eased zoom speed and eased drift toward the detail, measured in screens per second
  if(flying()&&!ptrs.size&&!glide){
@@ -1022,6 +1143,17 @@ function compute(fb,w,h){
  gl.drawArrays(gl.TRIANGLES,0,3);
 }
 let perfN=0,perfSum=0,perfT=0,idleN=0,idleSum=0,stillAt=0;
+const PULSE={strong:1,gentle:.4,off:0};let pulseE=1,pulseT=1;
+function drawColour(fl,xf){
+ gl.useProgram(prD);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);
+ gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,xTex);
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,palTex);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,cTex);gl.activeTexture(gl.TEXTURE0);
+ gl.uniform1i(UC.pal,0);gl.uniform1i(UC.cache,1);gl.uniform1i(UC.prev,3);gl.uniform2f(UC.res,W,H);gl.uniform2f(UC.csz,cw,ch);gl.uniform2f(UC.psz,xsz[0],xsz[1]);gl.uniform2f(UC.tsz,TW,TH);
+ gl.uniform1f(UC.off,off);gl.uniform1f(UC.flash,fl);gl.uniform1f(UC.xf,xf);gl.uniform1f(UC.vig,S.vig?1:0);gl.drawArrays(gl.TRIANGLES,0,3);
+}
+// swap the two picture buffers: the old picture stays put while the new view computes, then dissolves away
+function dissolve(dur,apply){if(!glOK||matchMedia('(prefers-reduced-motion: reduce)').matches){apply();return}
+ let t=cTex;cTex=xTex;xTex=t;t=cFb;cFb=xFb;xFb=t;xsz=[cw,ch];xT0=performance.now();xDur=dur||2500;drawnKey='';apply()}
 function render(now,raw){
  P0=params();const q=P0,B=q.B;
  const key=[hcVer,S.c[0],S.c[1],S.s,S.f,S.p[0],S.p[1],q.bOn?[B.c[0],B.c[1],B.s,B.f,B.p[0],B.p[1]].join():0,S.inv,S.mut,S.detail,S.curve,S.dens,q.lg,q.mi,TW,TH,Math.round(shX*2),Math.round(shY*2)].join();
@@ -1030,11 +1162,9 @@ function render(now,raw){
  // the heavy maths only runs when the view changes; a sharp pass follows once it settles
  if(key!==drawnKey||(still&&drawnFrac<1)){const fr=still?1:mf;cw=Math.max(1,Math.round(TW*fr));ch=Math.max(1,Math.round(TH*fr));compute(cFb,cw,ch);drawnKey=key;drawnFrac=fr;computed=true;needDraw=true}
  if(pfb&&now-lastProbe>(flying()?250:800)){lastProbe=now;look()}
- if(needDraw||S.anim||flash>.003){
-  gl.useProgram(prD);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);
-  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,palTex);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,cTex);gl.activeTexture(gl.TEXTURE0);
-  gl.uniform1i(UC.pal,0);gl.uniform1i(UC.cache,1);gl.uniform2f(UC.res,W,H);gl.uniform2f(UC.csz,cw,ch);gl.uniform2f(UC.tsz,TW,TH);
-  gl.uniform1f(UC.off,off);gl.uniform1f(UC.flash,reduce?0:flash);gl.drawArrays(gl.TRIANGLES,0,3);needDraw=false;
+ let xf=0;if(xDur){const k=(now-xT0)/xDur;if(k>=1)xDur=0;else xf=1-k*k*(3-2*k)}
+ if(needDraw||S.anim||flash>.003||xf>0){
+  drawColour(reduce?0:flash*PULSE[S.pulse]*pulseE,xf);needDraw=false;
  }
  // automatic quality, three dials: motion sharpness (mf) from moving frames, still sharpness (rs) from the one-off
  // sharp redraw after the view settles, and canvas scale (cs) from plain recolour frames
@@ -1054,13 +1184,13 @@ function slowDevice(){const ua=navigator.userAgent||'';return (navigator.deviceM
 $('goBtn').onclick=()=>{$('start').classList.add('gone');initAudio();firstRun()};
 $('silentBtn').onclick=()=>{$('start').classList.add('gone');firstRun()};
 function firstRun(){if(!S.seen){setTimeout(()=>$('hint').classList.add('on'),900);setTimeout(hideHint,10000)}}
-const kiosk=location.hash.match(/^#kiosk(?:=(acid|downtempo|ambient))?$/);
-if(kiosk){$('start').classList.add('gone');S.seen=true;S.ui='hidden';document.body.dataset.ui='hidden';S.tour=true;tourT=performance.now()-40000;
- if(kiosk[1]){S.music=kiosk[1];S.bpm=MUSIC[kiosk[1]].bpm;initAudio();
+const kiosk=location.hash.match(/^#kiosk(?:=([a-z+]+))?$/),kp=kiosk&&kiosk[1]?kiosk[1].split('+'):[],km=kp.find(x=>MUSIC[x]),kb=kp.find(x=>['rain','waves','stream'].includes(x));
+if(kiosk){$('start').classList.add('gone');S.seen=true;S.ui='hidden';document.body.dataset.ui='hidden';S.tour=true;tourT=performance.now()-40000;S.bg=kb||'off';
+ if(km||kb){if(km){S.music=km;S.bpm=MUSIC[km].bpm}initAudio(!!km);
   // browsers may hold sound until the first touch or key press
   const wake=()=>{if(ctx&&ctx.state==='suspended')ctx.resume();removeEventListener('pointerdown',wake);removeEventListener('keydown',wake)};
   addEventListener('pointerdown',wake);addEventListener('keydown',wake)}}
-hcSet(S.c);setQuality(S.quality);loadPal();HIST.push(view());showView('home');if(precNote)setTimeout(()=>toast(precNote),2500);syncUI();newRiff();requestAnimationFrame(frame);
+hcSet(S.c);setQuality(S.quality);loadPal(0);HIST.push(view());showView('home');if(precNote)setTimeout(()=>toast(precNote),2500);syncUI();newRiff();requestAnimationFrame(frame);
 }
 </script>
 </body>
