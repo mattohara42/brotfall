@@ -1037,10 +1037,17 @@ function startBg(){
   for(const hz of[.071,.113]){const lp=fil('lowpass',520),g=amp(.13);chain(src(),lp,g,out);lfo(hz,380,lp.frequency);lfo(hz,.11,g.gain)}
   chain(src(),fil('highpass',2500),amp(.012),out);
  }else{
-  chain(src(),fil('highpass',300),fil('lowpass',2600),amp(.045),out);
-  // babbling: a few narrow bands that wander quickly
-  const base=[620,1150,1900,3100],s=src(),bands=base.map(fr=>{const b=fil('bandpass',fr,5),g=amp(.11);chain(s,b,g,out);return b});
-  bgTimer=setInterval(()=>{if(!bgOut)return;const tt=ctx.currentTime;bands.forEach((b,i)=>b.frequency.setTargetAtTime(base[i]*(.7+Math.random()*.75),tt,.035))},80);
+  // a soft bed of rushing water and a little spray
+  chain(src(),fil('lowpass',1100),fil('highpass',180),amp(.07),out);
+  chain(src(),fil('highpass',3500),amp(.006),out);
+  // babbling: lots of tiny bubbles. Each is a short sine whose pitch rises as it dies away, the way a collapsing
+  // air pocket rings; bigger, lower bubbles are louder. How busy it is wanders slowly, so it gurgles in bursts.
+  let busy=.5;
+  bgTimer=setInterval(()=>{if(!bgOut)return;const now=ctx.currentTime;busy=Math.min(1,Math.max(.15,busy+(Math.random()-.5)*.25));
+   const n=Math.round((3+Math.random()*6)*busy*1.6);
+   for(let i=0;i<n;i++){const t0=now+.04+Math.random()*.06,f=350*Math.pow(7,Math.random()),d=.012+Math.random()*.035,a=.07*Math.pow(700/f,.6)*(.4+Math.random()*.6);
+    const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(f,t0);o.frequency.exponentialRampToValueAtTime(f*(1.4+Math.random()*1.2),t0+d);
+    g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(a,t0+.002);g.gain.exponentialRampToValueAtTime(.0004,t0+d);o.connect(g);g.connect(bgOut);o.start(t0);o.stop(t0+d+.02)}},60);
  }
  syncUI();
 }
