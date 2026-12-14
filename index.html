@@ -456,15 +456,20 @@ uniform sampler2D refT;uniform vec2 dRef;uniform float refLen,refH,refRowC,refLe
 float dec(vec4 t){vec4 b=floor(t*255.+.5);if(b.r<.5)return 0.;float v=b.g*65536.+b.b*256.+b.a;float sg=v>=8388608.?-1.:1.;v=mod(v,8388608.);return sg*(.5+v/16777216.)*exp2(b.r-127.);}
 // orbit c=0 is the reference; c=1 is the critical orbit from 0, which Julia sets rebase onto
 vec2 refZ(float m,float c){float t=2.*m,y=floor(t/1024.),x=t-y*1024.;y+=c*refRowC;float v=(y+.5)/refH;return vec2(dec(texture2D(refT,vec2((x+.5)/1024.,v))),dec(texture2D(refT,vec2((x+1.5)/1024.,v))));}
-// |c+d|-|c| without subtracting two nearly equal numbers ("diffabs")
-float dabs(float c,float d){if(c>=0.)return c+d>=0.?d:-(2.*c+d);return c+d>0.?2.*c+d:-d;}
-// one step for the difference dz from reference Z: Mandelbrot and Julia, Tricorn (mirror), Burning Ship, Celtic, Buffalo (folds)
-vec2 pstep(int F,vec2 Z,vec2 dz){
- if(F==12){vec2 t=cm(2.*Z+dz,dz);return vec2(t.x,-t.y);}
- if(F>=11){float rx=(2.*Z.x+dz.x)*dz.x-(2.*Z.y+dz.y)*dz.y,xy=Z.x*Z.y,dxy=Z.x*dz.y+dz.x*Z.y+dz.x*dz.y;
-  if(F!=11)rx=dabs(Z.x*Z.x-Z.y*Z.y,rx);
-  return vec2(rx,F==13?2.*dxy:2.*dabs(xy,dxy));}
- return cm(2.*Z+dz,dz);
+// |c+d|-|c| without subtracting two nearly equal numbers ("diffabs"), with d given in units of S
+float dabs(float c,float d,float S){
+ if(c==0.)return abs(d);
+ if(S==0.)return c>0.?d:-d;
+ if(c>=0.)return c+S*d>=0.?d:-(2.*c/S+d);
+ return c+S*d>0.?2.*c/S+d:-d;}
+// one step for the difference dz = w·S from reference Z: Mandelbrot and Julia, Tricorn (mirror), Burning Ship, Celtic, Buffalo (folds).
+// The result is in units of S too, so dz can be far smaller than the smallest float.
+vec2 pstep(int F,vec2 Z,vec2 w,float S){
+ if(F==12){vec2 t=cm(2.*Z+S*w,w);return vec2(t.x,-t.y);}
+ if(F>=11){float rx=(2.*Z.x+S*w.x)*w.x-(2.*Z.y+S*w.y)*w.y,xy=Z.x*Z.y,dxy=Z.x*w.y+w.x*Z.y+S*w.x*w.y;
+  if(F!=11)rx=dabs(Z.x*Z.x-Z.y*Z.y,rx,S);
+  return vec2(rx,F==13?2.*dxy:2.*dabs(xy,dxy,S));}
+ return cm(2.*Z+S*w,w);
 }
 // the same step for the derivative, mirrored and folded the way the formula is (used for filaments)
 vec2 dstep(int F,vec2 z,vec2 d){
@@ -475,41 +480,55 @@ vec2 dstep(int F,vec2 z,vec2 d){
  if(F==14)t.y*=sign(z.x*z.y);
  return t;
 }
-// iteration skipping tables: entry e holds A (4 floats), B (4), radius r, as 9 texels from texel 9e
+// iteration skipping tables: entry e holds A (4 floats), B (4), log2 of radius r, then the exponents of A and B, as 11 texels from texel 11e
 uniform sampler2D blaT;uniform float blaH,blaNA,blaNC,blaOn,blaCapA,blaCapC,blaOffC;
 // sizes of tiny vectors without squaring them: at 1e-20, x*x is 1e-40, which graphics chips flush to zero
 float mx(vec2 v){return max(abs(v.x),abs(v.y));}
 float blaF(float t){float y=floor(t/1024.),x=t-y*1024.;return dec(texture2D(blaT,vec2((x+.5)/1024.,(y+.5)/blaH)));}
 vec2 m2v(vec4 a,vec2 v){return vec2(a.x*v.x+a.y*v.y,a.z*v.x+a.w*v.y);}
 float unres=0.;
+// Past about 10^-30 the differences are smaller than the smallest float, so each pixel keeps dz as w·2^E:
+// a mantissa w and its own exponent E. E stays 0 while dz is big enough for plain floats, and drops below
+// again after a rebase lands very close to 0. dc is kept as dcw·2^sE, the view size as sM·2^sE.
+uniform float sM,sE;
+// FX: the exponent bookkeeping is only compiled into the program used past 10^-27, so shallower deep views pay nothing for it
+#ifdef FEXP
+const bool FX=true;
+#else
+const bool FX=false;
+#endif
 float escDeep(vec2 q){
  int F=int(fA+.5);bool jul=F==1,inside=false,gone=false;
- vec2 d0=(q+dRef)*sA,dc=jul?vec2(0.):d0,dz=jul?d0:vec2(0.);
- if(F==11||F==14)dc.y=-dc.y;
- vec2 Z=refZ(0.,0.),z=Z+dz,der=jul?vec2(sA,0.):vec2(0.),dd=vec2(1.,0.);
- float m=0.,oc=0.,len=refLen,n=0.,m2=dot(z,z),trap=1e9,de=0.,bTry=0.,bBack=1.,bFail=0.,bHit=0.;
+ vec2 d0=(q+dRef)*sM,dcw=jul?vec2(0.):d0,w=jul?d0:vec2(0.);
+ if(F==11||F==14)dcw.y=-dcw.y;
+ float E=FX&&sE<-60.?sE:0.;if(E>-.5)w*=exp2(sE);
+ float S=exp2(E);vec2 dcU=dcw*exp2(min(sE-E,120.));
+ vec2 Z=refZ(0.,0.),z=Z+w*S,der=jul?vec2(1.,0.):vec2(0.),dd=vec2(1.,0.);
+ float m=0.,oc=0.,len=refLen,n=0.,m2=dot(z,z),trap=1e9,ddE=0.,dE=0.,bTry=0.,bBack=1.,bFail=0.,bHit=0.;
  for(int i=0;i<6000;i++){
   if(n>=maxIt)break;
   // try the longest skip that starts here and is still accurate for this small a difference.
   // Radii only shrink as skips get longer, so a binary search over the lengths allowed here needs at most 4 lookups;
   // after a miss, wait 1, 2, 4 ... steps before looking again (reset by a skip or a rebase).
   float L=0.;
-  if(blaOn>.5&&m>.5&&m>=bTry){float dzl=1.415*mx(dz),mm=m-1.,nl=oc>.5?blaNC:blaNA;
+  if(blaOn>.5&&m>.5&&m>=bTry){float mw=mx(w),ldz=mw>0.?log2(1.415*mw)+E:-1e9,mm=m-1.,nl=oc>.5?blaNC:blaNA;
    float base0=oc>.5?blaOffC:0.,cap=oc>.5?blaCapC:blaCapA,lo=0.,hi=0.;
    // the shortest skip first: one lookup, and if it fails, no longer one can work here
-   if(mod(mm,2.)<.5&&nl>.5&&m+2.<=len-1.&&dzl<blaF((base0+mm*.5)*9.+8.)){
+   if(mod(mm,2.)<.5&&nl>.5&&m+2.<=len-1.&&ldz<blaF((base0+mm*.5)*11.+8.)){
     lo=1.;float Lh=2.;
     for(int jj=1;jj<12;jj++){float j=float(jj+1),Lj=Lh*2.;if(j>nl||mod(mm,Lj)>.5||m+Lj>len-1.)break;hi=j;Lh=Lj;}
     for(int b=0;b<4;b++){if(lo>=hi)break;float mid=ceil((lo+hi)*.5),Lm=floor(exp2(mid)+.5);
-     if(dzl<blaF((base0+(mid-1.)*cap+mm/Lm)*9.+8.))lo=mid;else hi=mid-1.;}
+     if(ldz<blaF((base0+(mid-1.)*cap+mm/Lm)*11.+8.))lo=mid;else hi=mid-1.;}
    }
-   if(lo>.5){float Lm=floor(exp2(lo)+.5),t=(base0+(lo-1.)*cap+mm/Lm)*9.;
+   if(lo>.5){float Lm=floor(exp2(lo)+.5),t=(base0+(lo-1.)*cap+mm/Lm)*11.;
+    // A and B are stored as mantissa matrices with exponents eA and eB
     vec4 A=vec4(blaF(t),blaF(t+1.),blaF(t+2.),blaF(t+3.)),B=vec4(blaF(t+4.),blaF(t+5.),blaF(t+6.),blaF(t+7.));
-    vec2 nz=m2v(A,dz)+m2v(B,dc);
-    if(!(mx(nz)<1e-35&&mx(dz)>0.)){
-     dz=nz;if(detail>1.5)der=m2v(A,der)+m2v(B,vec2(jul?0.:sA,0.));
-     dd=m2v(A,dd);float a=dot(dd,dd);if(a>1e20){dd*=1e-10;de+=1.;}else if(a<1e-20){if(de<.5)inside=true;else{dd*=1e10;de-=1.;}}
-     L=Lm;bBack=1.;bHit+=1.;}
+    float eA=blaF(t+9.),eB=blaF(t+10.);
+    w=m2v(A,w)+m2v(B,dcw)*exp2(clamp(eB+sE-E-eA,-200.,120.));
+    if(FX){E+=eA;if(E>-60.){w*=exp2(E);E=0.;}S=exp2(E);dcU=dcw*exp2(min(sE-E,120.));}else w*=exp2(eA);
+    if(detail>1.5){der=m2v(A,der)+(jul?vec2(0.):m2v(B,vec2(1.,0.))*exp2(clamp(eB-eA-dE,-200.,120.)));dE+=eA;}
+    dd=m2v(A,dd);ddE+=eA;float a=dot(dd,dd);if(a>1e20){dd*=exp2(-33.);ddE+=33.;}else if(a<1e-20){if(ddE<.5)inside=true;else{dd*=exp2(33.);ddE-=33.;}}
+    L=Lm;bBack=1.;bHit+=1.;
    }
    // chaotic dust, where nothing ever skips: stop paying for lookups
    if(L<.5){bTry=m+bBack;bBack=min(bBack*2.,8.);bFail+=1.;if(bFail>24.&&bHit<.5)bTry=1e9;}
@@ -517,25 +536,34 @@ float escDeep(vec2 q){
   if(inside)break;
   if(L>.5){m+=L;n+=L-1.;}
   else{
-  if(detail>1.5)der=dstep(F,z,der)+vec2(jul?0.:sA,0.);
+  // the derivative is kept in units of the view size times 2^dE
+  if(detail>1.5){der=dstep(F,z,der)+vec2(jul?0.:exp2(max(-dE,-200.)),0.);if(mx(der)>4294967296.){der*=exp2(-32.);dE+=32.;}}
   // inside a minibrot (or a Julia set's inside) the orbit settles into a cycle and d(z)/d(z0) shrinks towards 0: stop early.
-  // de counts factors of 1e10 so the running product neither overflows nor underflows.
-  if(n>0.){dd=2.*cm(z,dd);float a=dot(dd,dd);if(a>1e20){dd*=1e-10;de+=1.;}else if(a<1e-20){if(de<.5){inside=true;break;}dd*=1e10;de-=1.;}}
-  dz=pstep(F,Z,dz)+dc;m+=1.;
+  // ddE counts powers of 2 so the running product neither overflows nor underflows.
+  if(n>0.){dd=2.*cm(z,dd);float a=dot(dd,dd);if(a>1e20){dd*=exp2(-33.);ddE+=33.;}else if(a<1e-20){if(ddE<.5){inside=true;break;}dd*=exp2(33.);ddE-=33.;}}
+  w=pstep(F,Z,w,FX?S:1.)+dcU;m+=1.;
   }
-  Z=refZ(m,oc);z=Z+dz;m2=dot(z,z);
+  // keep w near 1 while dz is tiny, and switch back to plain floats once dz passes 2^-60
+  float mw=mx(w);
+  if(FX&&mw>0.&&(E<0.&&mw>1048576.||E>-.5&&mw<2.2e-19)){float k=floor(log2(mw)),nE=E+k;if(nE>=-60.)nE=0.;w*=exp2(E-nE);E=nE;S=exp2(E);dcU=dcw*exp2(min(sE-E,120.));}
+  Z=refZ(m,oc);z=FX?Z+w*S:Z+w;m2=dot(z,z);
   trap=min(trap,min(abs(z.x),abs(z.y)));
   if(m2>256.){gone=true;break;}
-  // rebase (Zhuoran, 2021): when the orbit comes closer to 0 than to the reference, restart from an orbit that begins at 0
-  // compare |z| and |dz| on a rescaled copy so neither square underflows
-  float k=1./max(mx(dz),1e-37);vec2 zk=z*k,dk=dz*k;
-  if(dot(zk,zk)<dot(dk,dk)||m>=len-1.){dz=z;m=0.;Z=vec2(0.);bTry=bTry>1e8?bTry:0.;bBack=1.;if(jul){oc=1.;len=refLenC;}}
+  // rebase (Zhuoran, 2021): when the orbit comes closer to 0 than to the reference, restart from an orbit that begins at 0.
+  // zs is z in units of S. When Z dwarfs dz there is nothing to compare, and S may have underflowed.
+  bool rb=m>=len-1.;mw=mx(w);vec2 zs=w;bool near=true;
+  if(!FX||E>-.5)zs=Z+w;
+  else if(mx(Z)>4.*mw*S)near=false;
+  else if(mx(Z)>0.){float h=exp2(-.5*E);zs=Z*h*h+w;}
+  if(near&&!rb){float k=1./max(max(mx(zs),mw),1e-37);vec2 zk=zs*k,wk=w*k;rb=dot(zk,zk)<dot(wk,wk);}
+  if(rb){if(near)w=zs;else{w=z;E=0.;S=1.;dcU=dcw*exp2(sE);}
+   m=0.;Z=vec2(0.);bTry=bTry>1e8?bTry:0.;bBack=1.;if(jul){oc=1.;len=refLenC;}}
   n+=1.;
  }
  float st=detail>.5&&detail<1.5&&trap<.05?1.-trap/.05:0.;
  if(!gone){if(!inside)unres=1.;return st>0.?1.+mod(160.+90.*st,254.):0.;}
- // der is scaled by the view size, so compare against the pixel size in view units
- if(detail>1.5){float de=.25*sqrt(m2)*log(m2)/max(length(der),1e-30);if(de<1.3/min(res.x,res.y))return 0.;}
+ // distance estimate in view units, in log2 so the derivative's exponent can be added in
+ if(detail>1.5){float lde=log2(.25*sqrt(m2)*log(m2))-log2(max(length(der),1e-30))-dE-log2(sM)-sE;if(lde<log2(1.3/min(res.x,res.y)))return 0.;}
  float v=idx(n+1.-log2(max(1.,.5*log2(m2))));
  if(st>0.)v=1.+mod(v+110.*st,254.);
  return v;
@@ -598,7 +626,7 @@ void main(){
 // a tiny offscreen render of the same view, read back in one go to find where the detail is
 const PH=40;let PW=64,pfb=null,ptex=null,pbuf=null;
 const BLA_LV=12;let blaTex=null,BLA=null;
-let rTex=null,rFb=null,rpPrev=null,rpF=0,drawnCk='',quadBuf=null,tileBuf=null,tileKey='',tileN=0,U={},UC={},UD={},xTex=null,xFb=null,xsz=[1,1],xT0=0,xDur=0,prDeep=null,refTex=null,REF=null,prC=null,prD=null,palTex=null,cTex=null,cFb=null,glOK=false,TW=1,TH=1,cw=1,ch=1,precNote='';
+let rTex=null,rFb=null,rpPrev=null,rpF=0,drawnCk='',quadBuf=null,tileBuf=null,tileKey='',tileN=0,U={},UC={},UD={},UDX={},xTex=null,xFb=null,xsz=[1,1],xT0=0,xDur=0,prDeep=null,prDeepX=null,refTex=null,REF=null,prC=null,prD=null,palTex=null,cTex=null,cFb=null,glOK=false,TW=1,TH=1,cw=1,ch=1,precNote='';
 // rs: resolution of the stored fractal; mf: extra reduction while the view is moving; cs: canvas scale
 let rs=1,mf=1,cs=1;
 function sh(type,src){const o=gl.createShader(type);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o}
@@ -615,7 +643,11 @@ function initGL(){
   const P=t=>t.replace('precision highp float','precision '+prec+' float');
   prC=mkProg(P(FS));prD=mkProg(P(DFS));
   // the deep Mandelbrot program is optional: without highp, or if it won't compile, zooms stop where they always did
-  prDeep=null;REF=null;blaTex=null;BLA=null;if(prec==='highp')try{prDeep=mkProg('#define DEEP\n'+FS);for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut','refT','dRef','refLen','refH','refRowC','refLenC','blaT','blaH','blaCapA','blaCapC','blaOffC','blaNA','blaNC','blaOn',...RP])UD[k]=gl.getUniformLocation(prDeep,k);refTex=mkTex(1024,1,gl.NEAREST,gl.CLAMP_TO_EDGE)}catch(e){console.warn('Deep zoom unavailable',e);prDeep=null}
+  prDeep=null;prDeepX=null;REF=null;blaTex=null;BLA=null;
+  const UDK=['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut','sM','sE','refT','dRef','refLen','refH','refRowC','refLenC','blaT','blaH','blaCapA','blaCapC','blaOffC','blaNA','blaNC','blaOn',...RP];
+  if(prec==='highp')try{prDeep=mkProg('#define DEEP\n'+FS);for(const k of UDK)UD[k]=gl.getUniformLocation(prDeep,k);refTex=mkTex(1024,1,gl.NEAREST,gl.CLAMP_TO_EDGE)}catch(e){console.warn('Deep zoom unavailable',e);prDeep=null}
+  // past 10^-27 a second build of the same program carries a per-pixel exponent; without it, zooms stop near 10^-30 as before
+  if(prDeep)try{prDeepX=mkProg('#define DEEP\n#define FEXP\n'+FS);for(const k of UDK)UDX[k]=gl.getUniformLocation(prDeepX,k)}catch(e){console.warn('Extra-deep zoom unavailable',e);prDeepX=null}
   for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut',...RP])U[k]=gl.getUniformLocation(prC,k);
   for(const k of['cache','pal','prev','res','csz','psz','tsz','off','flash','xf','vig'])UC[k]=gl.getUniformLocation(prD,k);
   const qb=gl.createBuffer();quadBuf=qb;tileBuf=gl.createBuffer();tileKey='';gl.bindBuffer(gl.ARRAY_BUFFER,qb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
@@ -1192,11 +1224,11 @@ function frame(now){
 }
 let lastDepth=0;
 let P0={};
-const DEEP_AT=2e-4,DEEP_FLOOR=3e-30;let itB=1;
+const DEEP_AT=2e-4,DEEP_FLOOR=1e-60,FEXP_AT=1e-27;let itB=1;
 // fractals that zoom deep: Mandelbrot, Julia, Burning Ship, Tricorn, Celtic, Buffalo
 const DEEPF=new Set([0,1,11,12,13,14]);
 const deepOn=()=>!!prDeep&&DEEPF.has(S.f);
-const floorS=()=>deepOn()?DEEP_FLOOR:2.5e-5;
+const floorS=()=>deepOn()?(prDeepX?DEEP_FLOOR:3e-30):2.5e-5;
 // float32 encoding in four bytes: exponent byte, then sign bit and 23 mantissa bits
 function encF(v,a,o){if(!v||!isFinite(v)){a[o]=a[o+1]=a[o+2]=a[o+3]=0;return}
  const sg=v<0?8388608:0;v=Math.abs(v);let e=Math.floor(Math.log2(v))+1,m=v/Math.pow(2,e);if(m>=1){m/=2;e++}else if(m<.5){m*=2;e--}
@@ -1247,8 +1279,8 @@ function blaLevels(F,zs,len,jul,dcMax){
   for(let k=0;2*k+1<cur.length;k++){const x=cur[2*k],y=cur[2*k+1],na=nrm(x.A);
    let A=mm(y.A,x.A),B=mm(y.A,x.B);B=[B[0]+y.B[0],B[1]+y.B[1],B[2]+y.B[2],B[3]+y.B[3]];
    let r=Math.min(x.r,Math.max(0,(y.r-nrm(x.B)*dcMax)/(na||1e-300)));
-   // too big to store, or shrinking differences so hard they would underflow float32: leave those to single steps
-   if(!(nrm(A)<1e30&&nrm(B)<1e30&&nrm(A)>1e-6)||!(r>0)){r=0;A=[0,0,0,0];B=[0,0,0,0]}
+   // out of double range, or shrinking differences so hard the inside test would misread them: leave those to single steps
+   if(!(nrm(A)<1e300&&nrm(B)<1e300&&nrm(A)>1e-6)||!(r>0)){r=0;A=[0,0,0,0];B=[0,0,0,0]}
    nx.push({A,B,r})}
   if(!nx.length)break;levels.push(nx);cur=nx}
  return levels}
@@ -1257,8 +1289,11 @@ function blaLevels(F,zs,len,jul,dcMax){
 function buildBLA(F,zA,lenA,zC,lenC,jul){
  const dcMax=3*S.s,LA=blaLevels(F,zA,lenA,jul,dcMax),LC=zC?blaLevels(F,zC,lenC,jul,dcMax):[];
  const capA=LA.length?LA[0].length:1,capC=LC.length?LC[0].length:1,offC=LA.length*capA,n=offC+LC.length*capC;
- const rows=Math.max(1,Math.ceil(n*9/1024)),buf=new Uint8Array(1024*rows*4);
- const put=(L,off,cap)=>L.forEach((l,j)=>l.forEach((e,k)=>{const o=(off+j*cap+k)*36;for(let q=0;q<4;q++){encF(e.A[q],buf,o+q*4);encF(e.B[q],buf,o+16+q*4)}encF(e.r,buf,o+32)}));
+ const rows=Math.max(1,Math.ceil(n*11/1024)),buf=new Uint8Array(1024*rows*4);
+ // A and B can leave float32 range at depth, so each is stored as a mantissa matrix and a power of 2, and r as log2(r)
+ const ex=a=>{const v=nrm(a);return v>0?Math.round(Math.log2(v)):0};
+ const put=(L,off,cap)=>L.forEach((l,j)=>l.forEach((e,k)=>{const o=(off+j*cap+k)*44,eA=ex(e.A),eB=ex(e.B),fa=Math.pow(2,-eA),fb=Math.pow(2,-eB);
+  for(let q=0;q<4;q++){encF(e.A[q]*fa,buf,o+q*4);encF(e.B[q]*fb,buf,o+16+q*4)}encF(e.r>0?Math.log2(e.r):-1e9,buf,o+32);encF(eA,buf,o+36);encF(eB,buf,o+40)}));
  put(LA,0,capA);put(LC,offC,capC);
  if(!blaTex)blaTex=mkTex(1024,1,gl.NEAREST,gl.CLAMP_TO_EDGE);
  gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,blaTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1024,rows,0,gl.RGBA,gl.UNSIGNED_BYTE,buf);gl.activeTexture(gl.TEXTURE0);
@@ -1278,9 +1313,10 @@ function tiles(n,k){const ph=BAYER[n][k%(n*n)],key=[n,ph,TW,TH].join();if(key===
   const x0=tx*T/TW*2-1,x1=Math.min(1,(tx+1)*T/TW*2-1),y0=ty*T/TH*2-1,y1=Math.min(1,(ty+1)*T/TH*2-1);v.push(x0,y0,x1,y0,x0,y1,x0,y1,x1,y0,x1,y1)}
  gl.bindBuffer(gl.ARRAY_BUFFER,tileBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,quadBuf);tileKey=key;tileN=v.length/2;return tileN}
 function compute(fb,w,h,rp,tileCount){
- const q=P0,B=q.B,u=q.deep?UD:U;
- if(q.deep){ensureRef(q.mi);gl.useProgram(prDeep);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,refTex);gl.uniform1i(u.refT,2);
+ const q=P0,B=q.B,fx=q.deep&&!!prDeepX&&S.s<FEXP_AT,u=fx?UDX:q.deep?UD:U;
+ if(q.deep){ensureRef(q.mi);gl.useProgram(fx?prDeepX:prDeep);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,refTex);gl.uniform1i(u.refT,2);
   gl.uniform2f(u.dRef,b2n(HC.x-REF.x)/S.s,b2n(HC.y-REF.y)/S.s);gl.uniform1f(u.refLen,REF.len);gl.uniform1f(u.refH,REF.rows);gl.uniform1f(u.refRowC,REF.rowC);gl.uniform1f(u.refLenC,Math.max(2,REF.lenC));
+  {let e=Math.floor(Math.log2(S.s))+1,m=S.s/Math.pow(2,e);if(m>=1){m/=2;e++}gl.uniform1f(u.sM,m);gl.uniform1f(u.sE,e)}
   const bOk=!!(BLA&&S.bla!==false);gl.uniform1f(u.blaOn,bOk?1:0);
   if(bOk){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,blaTex);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(u.blaT,5);gl.uniform1f(u.blaH,BLA.rows);
    gl.uniform1f(u.blaCapA,BLA.capA);gl.uniform1f(u.blaCapC,BLA.capC);gl.uniform1f(u.blaOffC,BLA.offC);gl.uniform1f(u.blaNA,BLA.nA);gl.uniform1f(u.blaNC,BLA.nC)}}
