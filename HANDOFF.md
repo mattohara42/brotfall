@@ -4,8 +4,8 @@
 |---|---|
 | **State** | active |
 | **Updated** | 2026-12-14 |
-| **Last change** | Deep zoom now goes to 10^-60: past 10^-27 each pixel carries its own exponent (on branch `claude/busy-bell-moq7z9`, draft PR). |
-| **Blocked on Matt** | Merge the PR, then republish the artifact. Try a fly-in past 10^-30 on the phone and the Pi 3B+. Earlier asks still open: Fly-in smoothness, rain, waves and stream on real speakers, "Sharp while moving" on and off. |
+| **Last change** | Deep zoom now goes to 10^-60: past 10^-27 each pixel carries its own exponent (PR #1, merged). |
+| **Blocked on Matt** | Try a fly-in past 10^-30 on the phone and the Pi 3B+. Earlier asks still open: Fly-in smoothness, rain, waves and stream on real speakers, "Sharp while moving" on and off. |
 | **Next** | Deep zoom for the two distorted Mandelbrots. |
 | **Links** | https://brotfall.netlify.app and https://claude.ai/artifact/Qcb1hwkMgX5MnMd7wTPo2P |
 
