@@ -4,9 +4,9 @@
 |---|---|
 | **State** | active |
 | **Updated** | 2026-12-14 |
-| **Last change** | Acid style: more and longer 303 glides, and a seeded drum pattern per riff (claps, 16th hats, percussion, fills). PR #3, merged. |
-| **Blocked on Matt** | Try a fly-in past 10^-30 on the phone and the Pi 3B+, including on Distort. Earlier asks still open: rain, waves and stream on real speakers, "Sharp while moving" on and off. |
-| **Next** | Endless Sierpinski zoom using its exact self-similarity. |
+| **Last change** | Sierpinski now zooms forever: the view steps back up through the gasket's own self-similarity. The stream background was rebuilt as a few low bubbles a second over a soft water bed (PR #4, merged). |
+| **Blocked on Matt** | Watch a long Sierpinski fly-in and say if the colour dissolve every 24 levels is noticeable. Try a fly-in past 10^-30 on the phone and the Pi 3B+, including on Distort. Earlier asks still open: rain and waves on real speakers, "Sharp while moving" on and off. |
+| **Next** | Smarter reference choice for deep views (longest-lived point in view), or make filaments match between shallow and deep views. |
 | **Links** | https://brotfall.netlify.app and https://claude.ai/artifact/Qcb1hwkMgX5MnMd7wTPo2P |
 
 ## How the project is shipped
@@ -22,6 +22,8 @@
 - Deep zoom: `HC` is the view centre in 256-bit BigInt fixed point. `ensureRef()` builds the reference orbit (and the critical orbit for Julia) and packs floats into an RGBA8 texture. `buildBLA()` builds the skip tables. Deep fractals are in `DEEPF`. Distort (6) scales the imaginary part of each step by `p[0]`. Distort II (7) starts at (cx, 0), so like Julia it stores a second reference orbit from 0 and switches to it on rebase (`two` in the shader).
 - Motion: pixel reuse (`rpPrev`, tiles in Bayer order), automatic quality (`rs`, `mf`, `cs`), dissolves (`xTex`), palette crossfades (`palStep`).
 - Acid music: `newRiff()` builds the 16-step bassline `pat` (slides carry a glide time `gl`, passed to `voice303.js` as `glide`) and the riff's `drums`. `play()` sequences both; the percussion line plays in bars 4 to 7 of every 8, and bar 3 of every 4 ends in a fill.
+- Endless Sierpinski: `sierWrap()` runs every frame. Below S.s 0.004 it finds how many doubling steps the whole window (with margin) shares, applies them as one affine map to the centre, the fly-in target and the reused pixels, and adds the steps to `S.sk`, which `esc()` adds to the escape count (`skA`). `S.skAll` keeps the total for the zoom readout. Every 24 steps `S.sk` drops by 24 under a dissolve, because log palettes lose contrast at large counts. A window that straddles an edge between two parts can't step, so the fly-in aims at `sierAim()`, a gasket point that never sits on an edge; manual zooming on an edge still stops at the old floor. After a step, float32 rounding makes about 2% of pixels (sub-pixel detail) differ slightly; the new frame is the more accurate one.
+- Stream background (in `startBg()`): a low noise bed, a faint high spray, and sine bubbles whose pitch rises as they fade. About 4 a second (`busy*.45` chance per 60 ms tick), 300 Hz to 1.2 kHz. Matt found 80 and then 20 a second too busy.
 - Tour and kiosk: `tourStep()`, `#kiosk=ambient+rain` style hashes.
 
 ## Lessons from this round (read before changing the shader or startup)
@@ -36,5 +38,4 @@
 ## Ideas not done yet
 
 - Past 10^-60: raise `PBN` with a conversion for old saved `hc` values.
-- Endless Sierpinski zoom using its exact self-similarity.
 - Smarter reference choice (longest-lived point in view) for faster rendering.

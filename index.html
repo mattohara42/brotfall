@@ -367,7 +367,7 @@ const PALS=[
 
 
 // ---------- state ----------
-const S={quality:'auto',rsL:0,voice:'auto',tour:false,dens:3,music:'acid',palName:'Aurora',custom:null,f:0,c:[-.6,0],s:3,p:[0,0],B:null,bOn:false,inv:false,mut:false,pal:0,spd:40,anim:true,dir:1,curve:0,detail:0,bpm:128,beat:true,playing:false,audioOK:false,dive:false,bars:0,reroll:0,ui:'dock',keys:false,auto:true,seen:false,pulse:'gentle',bg:'off',caps:true,vig:false,reuse:true,bla:true};
+const S={quality:'auto',rsL:0,voice:'auto',tour:false,dens:3,music:'acid',palName:'Aurora',custom:null,f:0,c:[-.6,0],s:3,p:[0,0],B:null,bOn:false,inv:false,mut:false,pal:0,spd:40,anim:true,dir:1,curve:0,detail:0,bpm:128,beat:true,playing:false,audioOK:false,dive:false,bars:0,reroll:0,ui:'dock',keys:false,auto:true,seen:false,pulse:'gentle',bg:'off',caps:true,vig:false,reuse:true,bla:true,sk:0,skAll:0};
 const LS=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
 const SV=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 {const s=LS('mandleAcid');if(s){for(const k of['palName','bpm','spd','beat','curve','detail','keys','auto','dens','music','custom','seen','quality','rsL','voice','pulse','bg','caps','vig','reuse'])if(s[k]!=null)S[k]=s[k]}
@@ -383,14 +383,14 @@ function b2n(b,pb){pb=pb||PBN;if(b===0n)return 0;const neg=b<0n;if(neg)b=-b;cons
 function hcSync(){S.c=[b2n(HC.x),b2n(HC.y)];hcVer++}
 function hcSet(c,hc){HC=hc?{x:BigInt(hc[0]),y:BigInt(hc[1])}:{x:n2b(c[0]),y:n2b(c[1])};hcSync()}
 function hcMove(dx,dy){HC={x:HC.x+n2b(dx),y:HC.y+n2b(dy)};hcSync()}
-const view=()=>({f:S.f,c:[...S.c],s:S.s,p:[...S.p],...(S.s<1e-9?{hc:[HC.x.toString(),HC.y.toString()]}:{})});
-function setView(v,quiet){S.f=v.f;hcSet(v.c,v.hc);S.s=v.s;S.p=[...(v.p||FORMS[v.f].p)];boring=-3;glide=null;aim=null;$('rescue').classList.remove('on');syncUI();if(!quiet)newRiff()}
+const view=()=>({f:S.f,c:[...S.c],s:S.s,p:[...S.p],...(S.sk?{sk:S.sk}:{}),...(S.s<1e-9?{hc:[HC.x.toString(),HC.y.toString()]}:{})});
+function setView(v,quiet){S.f=v.f;hcSet(v.c,v.hc);S.s=v.s;S.sk=v.sk||0;S.skAll=S.sk;S.p=[...(v.p||FORMS[v.f].p)];boring=-3;glide=null;aim=null;$('rescue').classList.remove('on');syncUI();if(!quiet)newRiff()}
 
 // ---------- WebGL ----------
 const cv=$('c');const gl=cv.getContext('webgl',{antialias:false});
 const VS='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const FS=`precision highp float;
-uniform vec2 res,cA,cB,pA,pB,shf;uniform float probe,lg,dens,sA,sB,fA,fB,maxIt,curve,off,flash,detail,bOn,inv,mut;uniform sampler2D pal;
+uniform vec2 res,cA,cB,pA,pB,shf;uniform float probe,lg,dens,sA,sB,skA,fA,fB,maxIt,curve,off,flash,detail,bOn,inv,mut;uniform sampler2D pal;
 vec2 cm(vec2 a,vec2 b){return vec2(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x);}
 vec2 cd(vec2 a,vec2 b){return vec2(a.x*b.x+a.y*b.y,a.y*b.x-a.x*b.y)/dot(b,b);}
 float ch(float x){return .5*(exp(x)+exp(-x));}float sh(float x){return .5*(exp(x)-exp(-x));}
@@ -400,18 +400,19 @@ vec2 cexp(vec2 z){return exp(z.x)*vec2(cos(z.y),sin(z.y));}
 float shape(float n){return maxIt*pow(clamp(n/maxIt,0.,1.),curve);}
 float idx(float n){float m=lg>.5?log2(n+1.)*24.:n;return 1.+mod(shape(m)*dens,254.);}
 // returns 0 for inside, 1..255 outside: MandleAcid-style counts
-float esc(vec2 p,float fv,vec2 par,float sc){
+float esc(vec2 p,float fv,vec2 par,float sc,float ko){
  int f=int(fv+.5);float px=sc/min(res.x,res.y);
  if(f==10){float x=.5,l=0.;for(int i=0;i<260;i++){float r=mod(float(i),2.)<1.?p.x:p.y;x=r*x*(1.-x);if(i>=40)l+=log(abs(r*(1.-2.*x))+1e-7);}
   l/=220.;if(l>0.)return 0.;return 1.+mod(shape(-l*40.)*3.,254.);}
  // Sierpinski: skew to a right triangle, then double each step and fold back into the unit square.
  // Points on the gasket stay put forever; everywhere else escapes after as many steps as its hole is deep.
+ // ko: steps already taken when an endless zoom stepped the view back up (see sierWrap), so the colours carry on.
  if(f==15){vec2 w=vec2(p.x-p.y*.57735,p.y*1.1547);float n=0.,m2=0.;bool gone=false;
   for(int i=0;i<300;i++){if(n>=maxIt)break;
    if(w.y>.5)w=2.*w-vec2(0.,1.);else if(w.x>.5)w=2.*w-vec2(1.,0.);else w*=2.;
    m2=dot(w,w);if(m2>256.){gone=true;break;}n+=1.;}
   if(!gone)return 0.;
-  return idx(max(0.,n+1.-log2(sqrt(m2)/16.)));}
+  return idx(max(0.,n+ko+1.-log2(sqrt(m2)/16.)));}
  if(f==9){vec2 z=p;float n=0.;for(int i=0;i<80;i++){vec2 z2=cm(z,z);vec2 fz=cm(z2,z)-vec2(1,0);if(dot(fz,fz)<1e-9)break;z-=cd(fz,3.*z2);n+=1.;}
   float root=floor(mod(atan(z.y,z.x)/2.0944+3.5,3.));return 1.+mod(root*85.+shape(n)*6.,254.);}
  bool mb=(f==0||f==6||f==7||f>=11);vec2 z=mb?(f==7?vec2(p.x,0.):vec2(0.)):p;vec2 c=mb?p:par;
@@ -588,10 +589,10 @@ void main(){
 #ifdef DEEP
  float v=escDeep(q);
 #else
- float v=esc(q*sA+cA,fA,pA,sA);
+ float v=esc(q*sA+cA,fA,pA,sA,skA);
 #endif
  if(bOn>.5){
-  float b=esc(q*sB+cB,fB,pB,sB);
+  float b=esc(q*sB+cB,fB,pB,sB,0.);
   float a=floor(v);b=floor(b);
   if(inv>.5)a=255.-a;
   if(mut>.5)b=255.-b;
@@ -648,11 +649,11 @@ function initGL(){
   prC=mkProg(P(FS));prD=mkProg(P(DFS));
   // the deep Mandelbrot program is optional: without highp, or if it won't compile, zooms stop where they always did
   prDeep=null;prDeepX=null;REF=null;blaTex=null;BLA=null;
-  const UDK=['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut','sM','sE','refT','dRef','refLen','refH','refRowC','refLenC','blaT','blaH','blaCapA','blaCapC','blaOffC','blaNA','blaNC','blaOn',...RP];
+  const UDK=['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','skA','fA','fB','maxIt','curve','detail','bOn','inv','mut','sM','sE','refT','dRef','refLen','refH','refRowC','refLenC','blaT','blaH','blaCapA','blaCapC','blaOffC','blaNA','blaNC','blaOn',...RP];
   if(prec==='highp')try{prDeep=mkProg('#define DEEP\n'+FS);for(const k of UDK)UD[k]=gl.getUniformLocation(prDeep,k);refTex=mkTex(1024,1,gl.NEAREST,gl.CLAMP_TO_EDGE)}catch(e){console.warn('Deep zoom unavailable',e);prDeep=null}
   // past 10^-27 a second build of the same program carries a per-pixel exponent; without it, zooms stop near 10^-30 as before
   if(prDeep)try{prDeepX=mkProg('#define DEEP\n#define FEXP\n'+FS);for(const k of UDK)UDX[k]=gl.getUniformLocation(prDeepX,k)}catch(e){console.warn('Extra-deep zoom unavailable',e);prDeepX=null}
-  for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','fA','fB','maxIt','curve','detail','bOn','inv','mut',...RP])U[k]=gl.getUniformLocation(prC,k);
+  for(const k of['lg','dens','shf','res','cA','cB','pA','pB','sA','sB','skA','fA','fB','maxIt','curve','detail','bOn','inv','mut',...RP])U[k]=gl.getUniformLocation(prC,k);
   for(const k of['cache','pal','prev','res','csz','psz','tsz','off','flash','xf','vig'])UC[k]=gl.getUniformLocation(prD,k);
   const qb=gl.createBuffer();quadBuf=qb;tileBuf=gl.createBuffer();tileKey='';gl.bindBuffer(gl.ARRAY_BUFFER,qb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
@@ -733,7 +734,9 @@ cv.addEventListener('contextmenu',e=>e.preventDefault());
 let toastT=0;function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),1800)}
 function drawSw(c,i){const x=c.getContext('2d'),d=x.createImageData(256,1);for(let k=0;k<256;k++){const v=PALS[i][1](k);d.data.set([v[0]*255,v[1]*255,v[2]*255,255],k*4)}x.putImageData(d,0,0)}
 const curveVal=()=>Math.pow(3,S.curve/100);
-function depthText(){const d=FORMS[S.f].s/S.s;return (d<1000?d.toFixed(d<10?1:0):d.toExponential(1).replace('e+','e'))+'× zoom'}
+function depthText(){const L=Math.log10(FORMS[S.f].s/S.s)+(S.f===15?S.skAll*Math.LOG10E*Math.LN2:0),d=Math.pow(10,L);
+ // from logs, so an endless Sierpinski zoom never reads as Infinity
+ if(L<3)return d.toFixed(d<10?1:0)+'× zoom';const e=Math.floor(L);return (Math.pow(10,L-e)).toFixed(1)+'e'+e+'× zoom'}
 const onoff=(id,on,lab)=>{const b=$(id);b.classList.toggle('on',on);b.textContent=on?(lab?lab[0]:'On'):(lab?lab[1]:'Off')};
 const SPEAK_ON='<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>',SPEAK_OFF='<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/>';
 const SHORT=['Mandelbrot','Julia','Sine','Cosine','Exponent','Logistic','Distort','Smear','Biomorph','Newton','Lyapunov','Ship','Tricorn','Celtic','Buffalo','Sierpinski'];
@@ -953,7 +956,7 @@ let spot=Math.floor(Math.random()*SPOTS.length),hop=0;
 function jump(){
  if(S.f===0){spot=(spot+1+Math.floor(Math.random()*(SPOTS.length-1)))%SPOTS.length;hcSet(SPOTS[spot]);S.s=3}
  else{const f=FORMS[S.f];hcSet(f.c);S.s=f.s}
- hop=1;newRiff()}
+ S.sk=S.skAll=0;hop=1;newRiff()}
 
 // ---------- riff generator ----------
 const SCALE=[0,0,3,5,7,7,10,12,15];let pat=[],seed=0,drums=null;
@@ -1034,10 +1037,17 @@ function startBg(){
   for(const hz of[.071,.113]){const lp=fil('lowpass',520),g=amp(.13);chain(src(),lp,g,out);lfo(hz,380,lp.frequency);lfo(hz,.11,g.gain)}
   chain(src(),fil('highpass',2500),amp(.012),out);
  }else{
-  chain(src(),fil('highpass',300),fil('lowpass',2600),amp(.045),out);
-  // babbling: a few narrow bands that wander quickly
-  const base=[620,1150,1900,3100],s=src(),bands=base.map(fr=>{const b=fil('bandpass',fr,5),g=amp(.11);chain(s,b,g,out);return b});
-  bgTimer=setInterval(()=>{if(!bgOut)return;const tt=ctx.currentTime;bands.forEach((b,i)=>b.frequency.setTargetAtTime(base[i]*(.7+Math.random()*.75),tt,.035))},80);
+  // a soft bed of rushing water and a little spray
+  chain(src(),fil('lowpass',1100),fil('highpass',180),amp(.07),out);
+  chain(src(),fil('highpass',3500),amp(.006),out);
+  // babbling: a few bubbles a second. Each is a short sine whose pitch rises as it dies away, the way a collapsing
+  // air pocket rings; bigger, lower bubbles are louder. How busy it is wanders slowly, so it gurgles in bursts.
+  let busy=.5;
+  bgTimer=setInterval(()=>{if(!bgOut)return;const now=ctx.currentTime;busy=Math.min(1,Math.max(.15,busy+(Math.random()-.5)*.25));
+   const n=Math.random()<busy*.45?1:0;
+   for(let i=0;i<n;i++){const t0=now+.04+Math.random()*.06,f=300*Math.pow(4,Math.random()),d=.02+Math.random()*.04,a=.2*Math.pow(700/f,.6)*(.4+Math.random()*.6);
+    const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(f,t0);o.frequency.exponentialRampToValueAtTime(f*(1.4+Math.random()*1.2),t0+d);
+    g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(a,t0+.002);g.gain.exponentialRampToValueAtTime(.0004,t0+d);o.connect(g);g.connect(bgOut);o.start(t0);o.stop(t0+d+.02)}},60);
  }
  syncUI();
 }
@@ -1199,7 +1209,9 @@ function look(){
  const r=probe();
  if(flying()){
   if(S.tour&&r.flat){if(S.bOn){S.bOn=false;S.mut=false;S.inv=false;syncUI();return}if(performance.now()-tourT>8000){tourT=performance.now();tourStep();return}}
-  if(r.tx!=null&&!r.flat){const o=glOff(r.tx/PW*W,r.ty/PH*H),w={x:HC.x+n2b(o[0]),y:HC.y+n2b(o[1])};aim=aim?{x:aim.x+n2b(b2n(w.x-aim.x)*.35),y:aim.y+n2b(b2n(w.y-aim.y)*.35)}:w}
+  // Sierpinski: steer to a point of the gasket that never sits on an edge, so the endless zoom can keep stepping up
+  if(S.f===15){if(!aim)aim=sierAim()}
+  else if(r.tx!=null&&!r.flat){const o=glOff(r.tx/PW*W,r.ty/PH*H),w={x:HC.x+n2b(o[0]),y:HC.y+n2b(o[1])};aim=aim?{x:aim.x+n2b(b2n(w.x-aim.x)*.35),y:aim.y+n2b(b2n(w.y-aim.y)*.35)}:w}
   if(r.flat&&!diveOut){diveOut=true;aim=null}
   else if(!r.flat&&diveOut&&!outFloor)diveOut=false;
   return;
@@ -1228,7 +1240,7 @@ function frame(now){
   const ec=glide.arc?(x=>x*x*(3-2*x))(Math.min(1,Math.max(0,(e2-.2)/.6))):e2;
   {const t=BigInt(Math.round(ec*1073741824)),h0=glide.fh,h1=glide.th;HC={x:h0.x+((h1.x-h0.x)*t>>30n),y:h0.y+((h1.y-h0.y)*t>>30n)};hcSync()}
   S.s=Math.exp(Math.log(a.s)+(Math.log(b.s)-Math.log(a.s))*e2+glide.arc*Math.sin(Math.PI*e2));
-  if(k>=1){glide=null;newRiff()}}
+  if(k>=1){glide=null;S.sk=b.sk||0;newRiff()}}
  // fly in: eased zoom speed and eased drift toward the detail, measured in screens per second
  if(flying()&&!ptrs.size&&!glide){
   const zT=diveOut?1.4:-(reduce?.2:S.tour?.3:.55);zv+=(zT-zv)*Math.min(1,dt*.9);S.s*=Math.pow(2,zv*dt);
@@ -1238,6 +1250,7 @@ function frame(now){
   if(outFloor&&S.s>=FORMS[S.f].s/8){outFloor=false;diveOut=false}
   if(S.s>FORMS[S.f].s*1.5){S.s=FORMS[S.f].s*1.5;diveOut=false;outFloor=false}
  }
+ sierWrap();
  if(hop>0){flash=Math.max(flash,hop);hop=0}
  // keep the picture centred in the part of the screen the controls leave visible
  const tX=((vis.x0+vis.x1)/2-innerWidth/2)*dpr,tY=(innerHeight/2-(vis.y0+vis.y1)/2)*dpr,ee=1-Math.pow(.002,dt);shX+=(tX-shX)*ee;shY+=(tY-shY)*ee;
@@ -1330,7 +1343,7 @@ function params(){
  const B=S.B&&S.bOn?S.B:view(),bOn=!!(S.B&&S.bOn),depth=Math.log10(FORMS[S.f].s/S.s),depthB=bOn?Math.log10(FORMS[B.f].s/B.s):0;
  const deep=deepOn()&&S.s<DEEP_AT,cap=deep?(S.quality==='high'?8000:Math.round(1200+4800*Math.min(1,rs*mf))):S.quality==='high'?900:Math.round(350+550*Math.min(1,rs*mf));
  const base=Math.max(150,150+Math.max(depth,depthB)*110);
- return {B,bOn,deep,mi:deep?Math.round(Math.min(8000,cap*itB,base*itB)):Math.min(cap,base),lg:PALS[S.pal][2]==='acid'?0:1};
+ return {B,bOn,deep,mi:deep?Math.round(Math.min(8000,cap*itB,base*itB)):Math.min(cap,base)+(S.f===15?S.sk:0),lg:PALS[S.pal][2]==='acid'?0:1};
 }
 // fresh tiles for one reuse frame: whole 16-pixel tiles, so neighbouring pixels on the chip all take the same path.
 // Phases follow a Bayer order so each frame's tiles land far from the last frame's.
@@ -1350,7 +1363,7 @@ function compute(fb,w,h,rp,tileCount){
  else gl.useProgram(prC);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,w,h);
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,palTex);
  gl.uniform2f(u.res,w,h);gl.uniform2f(u.shf,shX*w/W,shY*h/H);
- gl.uniform2f(u.cA,S.c[0],S.c[1]);gl.uniform2f(u.pA,S.p[0],S.p[1]);gl.uniform1f(u.sA,S.s);gl.uniform1f(u.fA,S.f);
+ gl.uniform2f(u.cA,S.c[0],S.c[1]);gl.uniform2f(u.pA,S.p[0],S.p[1]);gl.uniform1f(u.sA,S.s);gl.uniform1f(u.skA,S.f===15?S.sk:0);gl.uniform1f(u.fA,S.f);
  gl.uniform2f(u.cB,B.c[0],B.c[1]);gl.uniform2f(u.pB,B.p[0],B.p[1]);gl.uniform1f(u.sB,B.s);gl.uniform1f(u.fB,B.f);
  gl.uniform1f(u.maxIt,q.mi);gl.uniform1f(u.lg,q.lg);gl.uniform1f(u.dens,S.dens);gl.uniform1f(u.curve,curveVal());gl.uniform1f(u.detail,S.detail);
  gl.uniform1f(u.bOn,q.bOn?1:0);gl.uniform1f(u.inv,S.inv?1:0);gl.uniform1f(u.mut,S.mut&&q.bOn?1:0);
@@ -1371,6 +1384,38 @@ function drawColour(fl,xf){
  gl.uniform1f(UC.off,off);gl.uniform1f(UC.flash,fl);gl.uniform1f(UC.xf,xf);gl.uniform1f(UC.vig,S.vig?1:0);gl.drawArrays(gl.TRIANGLES,0,3);
 }
 // swap the two picture buffers: the old picture stays put while the new view computes, then dissolves away
+// ---------- endless Sierpinski ----------
+// The gasket repeats exactly: one doubling step maps any window inside one of its three parts onto the same picture at
+// twice the size, with every escape count one lower. So when the view gets small, step it back up and add the steps to the
+// colour count (S.sk; S.skAll keeps the total for the zoom readout), and nothing on screen changes. A window that straddles two parts can't step; it zooms on to the floor.
+const skw=(x,y)=>[x-y*.57735,y*1.1547],unskw=(u,v)=>[u+v/1.1547*.57735,v/1.1547];
+const sierB=w=>w[1]>.5?2:w[0]>.5?1:0,sierStep=w=>w[1]>.5?[2*w[0],2*w[1]-1]:w[0]>.5?[2*w[0]-1,2*w[1]]:[2*w[0],2*w[1]];
+function sierWrap(){
+ if(S.f!==15||glide)return;
+ // with the log palettes, a large count squeezes the colours together, so every 24 steps (or when zoomed back out)
+ // let the count drop under a dissolve: the shapes stay put and only the colours shift
+ if(S.sk&&(S.s>.6||S.sk>=24)&&!(xDur&&performance.now()-xT0<xDur)){dissolve(2500,()=>{S.sk=S.s>.6?0:S.sk-24});return}
+ if(S.s>.004)return;
+ const m=Math.min(W,H),a=.7*W/m*S.s,b=.7*H/m*S.s,c=S.c,kmax=Math.floor(Math.log2(.4/S.s));
+ let pts=[[0,0],[-a,-b],[a,-b],[-a,b],[a,b]].map(o=>skw(c[0]+o[0],c[1]+o[1])),k=0;
+ while(k<kmax){const br=sierB(pts[0]);if(pts.some(w=>sierB(w)!==br))break;pts=pts.map(sierStep);k++}
+ if(!k)return;
+ // on this window the k steps are one affine map, w -> 2^k·w - t; move the fly-in target and the reused pixels with it
+ const f=Math.pow(2,k),w0=skw(c[0],c[1]),t=[f*w0[0]-pts[0][0],f*w0[1]-pts[0][1]];
+ const mp=(x,y)=>{const w=skw(x,y);return unskw(f*w[0]-t[0],f*w[1]-t[1])};
+ hcSet(unskw(pts[0][0],pts[0][1]));S.s*=f;S.sk+=k;S.skAll+=k;
+ if(aim){const q=mp(b2n(aim.x),b2n(aim.y));aim={x:n2b(q[0]),y:n2b(q[1])}}
+ if(rpPrev){const q=mp(b2n(rpPrev.hx),b2n(rpPrev.hy));rpPrev={...rpPrev,hx:n2b(q[0]),hy:n2b(q[1]),s:rpPrev.s*f}}
+}
+// a point of the gasket: in the skewed frame its binary digits never have a 1 in both coordinates at once.
+// Follow the view's centre down to the scale on screen, then cycle through the three parts so it never runs along an edge.
+function sierAim(){
+ const w=skw(S.c[0],S.c[1]).map(v=>Math.min(.999999,Math.max(0,v))),L=Math.max(0,Math.floor(Math.log2(.25/S.s)));let x=0,y=0;
+ for(let i=1;i<=50;i++){let dx,dy;
+  if(i<=L){dx=Math.floor(w[0]*2**i)%2;dy=Math.floor(w[1]*2**i)%2;if(dx&&dy)dx=0}
+  else{const k=(i-L)%3;dx=k===1?1:0;dy=k===2?1:0}
+  x+=dx*2**-i;y+=dy*2**-i}
+ const p=unskw(x,y);return {x:n2b(p[0]),y:n2b(p[1])}}
 function dissolve(dur,apply){if(!glOK||matchMedia('(prefers-reduced-motion: reduce)').matches){apply();return}
  let t=cTex;cTex=xTex;xTex=t;t=cFb;cFb=xFb;xFb=t;xsz=[cw,ch];xT0=performance.now();xDur=dur||2500;drawnKey='';rpPrev=null;apply()}
 function render(now,raw){
