@@ -4,8 +4,8 @@
 |---|---|
 | **State** | active |
 | **Updated** | 2026-12-14 |
-| **Last change** | Acid style: more and longer 303 glides, and a seeded drum pattern per riff (claps, 16th hats, percussion, fills). Branch `claude/busy-bell-moq7z9`, draft PR. |
-| **Blocked on Matt** | Listen to the acid changes and say if the glides or drums are too busy. Try a fly-in past 10^-30 on the phone and the Pi 3B+, including on Distort. Earlier asks still open: rain, waves and stream on real speakers, "Sharp while moving" on and off. |
+| **Last change** | Acid style: more and longer 303 glides, and a seeded drum pattern per riff (claps, 16th hats, percussion, fills). PR #3, merged. |
+| **Blocked on Matt** | Try a fly-in past 10^-30 on the phone and the Pi 3B+, including on Distort. Earlier asks still open: rain, waves and stream on real speakers, "Sharp while moving" on and off. |
 | **Next** | Endless Sierpinski zoom using its exact self-similarity. |
 | **Links** | https://brotfall.netlify.app and https://claude.ai/artifact/Qcb1hwkMgX5MnMd7wTPo2P |
 
