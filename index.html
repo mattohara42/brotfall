@@ -1040,12 +1040,12 @@ function startBg(){
   // a soft bed of rushing water and a little spray
   chain(src(),fil('lowpass',1100),fil('highpass',180),amp(.07),out);
   chain(src(),fil('highpass',3500),amp(.006),out);
-  // babbling: lots of tiny bubbles. Each is a short sine whose pitch rises as it dies away, the way a collapsing
+  // babbling: a few bubbles a second. Each is a short sine whose pitch rises as it dies away, the way a collapsing
   // air pocket rings; bigger, lower bubbles are louder. How busy it is wanders slowly, so it gurgles in bursts.
   let busy=.5;
   bgTimer=setInterval(()=>{if(!bgOut)return;const now=ctx.currentTime;busy=Math.min(1,Math.max(.15,busy+(Math.random()-.5)*.25));
-   const n=Math.floor(busy*2.4+Math.random());
-   for(let i=0;i<n;i++){const t0=now+.04+Math.random()*.06,f=350*Math.pow(7,Math.random()),d=.012+Math.random()*.035,a=.13*Math.pow(700/f,.6)*(.4+Math.random()*.6);
+   const n=Math.random()<busy*.45?1:0;
+   for(let i=0;i<n;i++){const t0=now+.04+Math.random()*.06,f=300*Math.pow(4,Math.random()),d=.02+Math.random()*.04,a=.2*Math.pow(700/f,.6)*(.4+Math.random()*.6);
     const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(f,t0);o.frequency.exponentialRampToValueAtTime(f*(1.4+Math.random()*1.2),t0+d);
     g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(a,t0+.002);g.gain.exponentialRampToValueAtTime(.0004,t0+d);o.connect(g);g.connect(bgOut);o.start(t0);o.stop(t0+d+.02)}},60);
  }
