@@ -202,7 +202,7 @@ details.acc>summary small{flex:1;color:var(--dim);font-weight:500;font-size:13px
 
   <div data-v="music">
    <button class="choice" data-m="off"><i></i><span><b>Off</b><small>Just the pictures</small></span></button>
-   <button class="choice" data-m="acid"><i></i><span><b>Acid house</b><small>A squelchy 303 bassline with kick and hats</small></span></button>
+   <button class="choice" data-m="acid"><i></i><span><b>Acid house</b><small>A gliding 303 bassline over kick, claps and hats</small></span></button>
    <button class="choice" data-m="downtempo"><i></i><span><b>Downtempo</b><small>A relaxed beat, round bass and soft chords</small></span></button>
    <button class="choice" data-m="ambient"><i></i><span><b>Ambient</b><small>No drums. Slow pads and drifting bells</small></span></button>
    <h4>Background sound</h4>
@@ -956,12 +956,19 @@ function jump(){
  hop=1;newRiff()}
 
 // ---------- riff generator ----------
-const SCALE=[0,0,3,5,7,7,10,12,15];let pat=[],seed=0;
+const SCALE=[0,0,3,5,7,7,10,12,15];let pat=[],seed=0,drums=null;
+// percussion lines, mostly 3-3-2 shapes that pull against the four-on-the-floor kick
+const PERC=[[0,3,6,10,13],[0,3,6,8,11,14],[2,5,8,11,14],[0,3,6,9,12],[3,6,11,14]];
 function newRiff(){
  const z=Math.round(Math.log2(FORMS[S.f].s/S.s)),q=S.s*2;
  seed=(Math.floor(S.c[0]/q*1e3)*73856093)^(Math.floor(S.c[1]/q*1e3)*19349663)^(z*83492791)^(S.reroll*977)^(S.f*4093);
  const r=rnd(seed);
- pat=Array.from({length:16},(_,i)=>({g:i===0||r()<.68,n:i===0?0:SCALE[Math.floor(r()*SCALE.length)]+(r()<.18?12:0),a:r()<.28,s:r()<.22}));
+ pat=Array.from({length:16},(_,i)=>({g:i===0||r()<.68,n:i===0?0:SCALE[Math.floor(r()*SCALE.length)]+(r()<.18?12:0),a:r()<.28,s:r()<.36,gl:45}));
+ // a slide is only heard into a played note, so usually play the next step; sometimes glide up or down an octave, sometimes slowly
+ pat.forEach((s,i)=>{const nx=pat[(i+1)%16];if(!s.s)return;if(r()<.85)nx.g=true;if(i<15&&r()<.3)nx.n=nx.n%12+(s.n>=12?0:12);if(r()<.35)s.gl=110});
+ // drums for this riff: extra kick, ghost clap, which closed hats play, a percussion line and the fill every fourth bar
+ drums={kx:r()<.6?[3,7,10,14,15][Math.floor(r()*5)]:-1,cg:r()<.35?[7,15,11][Math.floor(r()*3)]:-1,ch:Array.from({length:16},(_,i)=>i%2===1||r()<.6),
+  perc:r()<.7?PERC[Math.floor(r()*PERC.length)]:[],pf:320+Math.floor(r()*5)*110,fill:r()<.5?'roll':'kick'};
  stepEls.forEach((el,i)=>{el.className=(pat[i].g?(pat[i].a?'a':'g'):'')+(pat[i].g&&pat[i].s?' s':'')});
  $('riffI').textContent='Riff '+((seed>>>0)%65536).toString(16).toUpperCase().padStart(4,'0');
  syncUI();
@@ -969,12 +976,12 @@ function newRiff(){
 
 
 const MUSIC={
- acid:{bpm:128,note:'A squelchy 303 bassline with kick and hats. The filter sweeps with the palette, and resonance rises as you zoom deeper.'},
+ acid:{bpm:128,note:'A squelchy, gliding 303 bassline over kick, claps, hats and percussion. Each riff gets its own drum pattern, with a fill every four bars. The filter sweeps with the palette, and resonance rises as you zoom deeper.'},
  downtempo:{bpm:88,note:'A relaxed beat, a round bass and soft chords, with a bell on the accents. Easy to leave on.'},
  ambient:{bpm:72,note:'No drums. Slow pads and scattered bells drifting with the picture.'}};
 
 // ---------- audio: SQUELCH's 303 voice, with a simple fallback ----------
-let dly=null,bar=0,ctx,osc,flt,vca,master,noise,v303=null,next=0,si=0,prevSlide=false,sched=0;const q=[];
+let dly=null,bar=0,ctx,osc,flt,vca,master,noise,v303=null,next=0,si=0,prevSlide=false,prevGl=45,sched=0;const q=[];
 async function initAudio(music){
  try{
   ctx=new (window.AudioContext||window.webkitAudioContext)();ctx.resume().catch(()=>{});
@@ -1042,6 +1049,13 @@ function setPlay(on){
 }
 function tick(){const dur=60/S.bpm/4;while(next<ctx.currentTime+.12){play(si,next,dur);q.push({t:next,i:si});next+=dur;si=(si+1)%16;if(si===0){bar++;if(flying()&&++S.bars%2===0)newRiff()}}}
 let off=0;
+// acid drums
+function acidKick(t,v){const k=ctx.createOscillator(),g=ctx.createGain();k.frequency.setValueAtTime(150,t);k.frequency.exponentialRampToValueAtTime(42,t+.13);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+.32);k.connect(g);g.connect(master);k.start(t);k.stop(t+.34)}
+// a clap is three quick bursts of band-passed noise and a short tail
+function clap(t,v){const n=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();n.buffer=noise;f.type='bandpass';f.frequency.value=1200;f.Q.value=1.1;
+ for(let k=0;k<3;k++){g.gain.setValueAtTime(v,t+k*.011);g.gain.exponentialRampToValueAtTime(v*.15,t+k*.011+.009)}
+ g.gain.setValueAtTime(v*.8,t+.033);g.gain.exponentialRampToValueAtTime(.0005,t+.2);n.connect(f);f.connect(g);g.connect(master);if(dly)g.connect(dly);n.start(t,Math.random()*.5);n.stop(t+.22)}
+function perc(t,f,v){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.62,t+.06);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0005,t+.09);o.connect(g);g.connect(master);if(dly)g.connect(dly);o.start(t);o.stop(t+.1)}
 // gentle instruments for the calm styles
 function vox(t,f,type,att,dec,vol,cut,wet){const o=ctx.createOscillator(),g=ctx.createGain(),l=ctx.createBiquadFilter();o.type=type;o.frequency.value=f;l.type='lowpass';l.frequency.value=cut;
  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+att);g.gain.exponentialRampToValueAtTime(.0004,t+att+dec);o.connect(l);l.connect(g);g.connect(master);if(wet&&dly)g.connect(dly);o.start(t);o.stop(t+att+dec+.05)}
@@ -1073,21 +1087,26 @@ function play(i,t,dur){
   P('envMod').setValueAtTime(.45+.4*sweep,t);P('decay').setValueAtTime(260+500*(1-sweep),t);
   const prev=pat[(i+15)%16];
   if(!s.g)v303.port.postMessage({type:'note',time:t,gate:false});
-  else{v303.port.postMessage({type:'note',time:t,note:33+s.n,gate:true,accent:s.a,slide:prev.g&&prev.s});if(!s.s)v303.port.postMessage({type:'note',time:t+dur*.6,gate:false})}
+  else{v303.port.postMessage({type:'note',time:t,note:33+s.n,gate:true,accent:s.a,slide:prev.g&&prev.s,glide:prev.gl});if(!s.s)v303.port.postMessage({type:'note',time:t+dur*.6,gate:false})}
  }else{
   const cut=180+1300*sweep;flt.Q.setValueAtTime(Math.min(26,9+Math.max(0,depth)*3.2),t);
-  if(s.g){const f=55*2**(s.n/12);if(prevSlide)osc.frequency.setTargetAtTime(f,t,.035);else osc.frequency.setValueAtTime(f,t);
+  if(s.g){const f=55*2**(s.n/12);if(prevSlide)osc.frequency.setTargetAtTime(f,t,prevGl/1000);else osc.frequency.setValueAtTime(f,t);
    const acc=s.a?1.5:1;vca.gain.cancelScheduledValues(t);
    if(!prevSlide){vca.gain.setValueAtTime(0,t);vca.gain.linearRampToValueAtTime(.55*acc,t+.004)}else vca.gain.setValueAtTime(.55*acc,t);
    vca.gain.setTargetAtTime(0,t+dur*(s.s?1.02:.55),.02);flt.frequency.cancelScheduledValues(t);
-   flt.frequency.setValueAtTime(cut+2600*acc*(.4+.6*sweep),t);flt.frequency.setTargetAtTime(cut,t+.005,s.a?.06:.11);prevSlide=s.s}
+   flt.frequency.setValueAtTime(cut+2600*acc*(.4+.6*sweep),t);flt.frequency.setTargetAtTime(cut,t+.005,s.a?.06:.11);prevSlide=s.s;prevGl=s.gl}
   else prevSlide=false;
  }
- if(S.beat){
-  if(i%4===0){const k=ctx.createOscillator(),g=ctx.createGain();k.frequency.setValueAtTime(150,t);k.frequency.exponentialRampToValueAtTime(42,t+.13);g.gain.setValueAtTime(1,t);g.gain.exponentialRampToValueAtTime(.001,t+.32);k.connect(g);g.connect(master);k.start(t);k.stop(t+.34)}
-  if(i%4===2){const n=ctx.createBufferSource(),h=ctx.createBiquadFilter(),g=ctx.createGain();n.buffer=noise;h.type='highpass';h.frequency.value=7000;g.gain.setValueAtTime(.22,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);n.connect(h);h.connect(g);g.connect(master);n.start(t,Math.random()*.5);n.stop(t+.06)}
- }
-}
+ if(S.beat&&drums){const d=drums,fill=bar%4===3&&i>=12;
+  // four on the floor, plus this riff's extra kick, and a double kick at the end of the fill
+  if(i%4===0)acidKick(t,1);else if(i===d.kx||fill&&d.fill==='kick'&&i>=14)acidKick(t,.7);
+  // claps on 2 and 4, a quieter ghost, or a roll that rises through the last beat of the fill
+  if(i===4||i===12)clap(t,.3);else if(fill&&d.fill==='roll')clap(t,.1+.05*(i-12));else if(i===d.cg)clap(t,.11);
+  // open hat on the off-beat, closed 16ths around it, a little louder between the eighths
+  if(i%4===2)hit(t,7000,false,.22,.05,false);else if(d.ch[i])hit(t,9000,false,i%2?.07:.045,.022,false);
+  // the percussion line joins for the second half of every eight bars
+  if(bar%8>=4&&d.perc.includes(i))perc(t,d.pf,.13);
+ }}
 
 
 

@@ -1,6 +1,7 @@
 // 303 voice for Mandle Acid, copied from SQUELCH (github.com/mattohara42/squelch,
 // js/worklets/voice303.js at e89ef06, MIT License, (c) 2026 SQUELCH contributors).
-// Only change: the config import is inlined so this file loads on its own.
+// Changes: the config import is inlined so this file loads on its own, and a slid note may carry its own
+// glide time in ms (msg.glide), so some slides can be long and lazy.
 const V = { RESONANCE_MAX_K: 4.2, ENV_MOD_MAX_OCT: 3.6, DECAY_MIN_MS: 200, DECAY_MAX_MS: 2000,
   ACCENT_DECAY_MS: 200, ACCENT_BOOST_GAIN: 0.9, RELEASE_MS: 30, WOW_MAX_MS: 15, OVERSAMPLE: 2,
   HPF_HZ: 40, TRIM: 0.85, CLAMP: 0.98, CUTOFF_MIN_HZ: 100, CUTOFF_MAX_HZ: 4000, GLIDE_MS: 35 };
@@ -27,6 +28,7 @@ class Voice303Processor extends AudioWorkletProcessor {
     this.phase = 0;
     this.freq = midiToFreq(45);
     this.targetFreq = this.freq;
+    this.glideMs = V.GLIDE_MS;
     this.gate = false;
     this.env = 0;
     this.accentEnv = 0;
@@ -62,6 +64,7 @@ class Voice303Processor extends AudioWorkletProcessor {
     }
     const freq = midiToFreq(msg.note);
     this.targetFreq = freq;
+    if (msg.slide && this.gate) this.glideMs = msg.glide || V.GLIDE_MS;
     if (!(msg.slide && this.gate)) {
       this.freq = freq;
       this.env = 1;
@@ -88,7 +91,7 @@ class Voice303Processor extends AudioWorkletProcessor {
 
     const accentDecayMult = Math.exp(-dt / (V.ACCENT_DECAY_MS / 1000));
     const releaseMult = Math.exp(-dt / (V.RELEASE_MS / 1000));
-    const glideMult = Math.exp(-dt / (V.GLIDE_MS / 1000));
+    const glideMult = Math.exp(-dt / (this.glideMs / 1000));
 
     const k = resonance * V.RESONANCE_MAX_K;
     const tuneMult = Math.pow(2, tuning / 12);
