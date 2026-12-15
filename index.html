@@ -503,7 +503,7 @@ const bool FX=false;
 #endif
 float escDeep(vec2 q){
  // two: Julia and Distort II start away from 0, so after a rebase they continue on a second reference orbit that starts at 0
- int F=int(fA+.5);bool jul=F==1,two=jul||F==7,inside=false,gone=false;
+ int F=int(fA+.5);bool jul=F==1,two=jul||F==7,inside=false,gone=false,fil=detail>1.5&&F<=1; // filaments only for Mandelbrot and Julia, as in esc()
  vec2 d0=(q+dRef)*sM,dcw=jul?vec2(0.):d0,w=jul?d0:F==7?vec2(d0.x,0.):vec2(0.);
  if(F==11||F==14)dcw.y=-dcw.y;
  float E=FX&&sE<-60.?sE:0.;if(E>-.5)w*=exp2(sE);
@@ -531,7 +531,7 @@ float escDeep(vec2 q){
     float eA=blaF(t+9.),eB=blaF(t+10.);
     w=m2v(A,w)+m2v(B,dcw)*exp2(clamp(eB+sE-E-eA,-200.,120.));
     if(FX){E+=eA;if(E>-60.){w*=exp2(E);E=0.;}S=exp2(E);dcU=dcw*exp2(min(sE-E,120.));}else w*=exp2(eA);
-    if(detail>1.5){der=m2v(A,der)+(jul?vec2(0.):m2v(B,vec2(1.,0.))*exp2(clamp(eB-eA-dE,-200.,120.)));dE+=eA;}
+    if(fil){der=m2v(A,der)+(jul?vec2(0.):m2v(B,vec2(1.,0.))*exp2(clamp(eB-eA-dE,-200.,120.)));dE+=eA;}
     dd=m2v(A,dd);ddE+=eA;float a=dot(dd,dd);if(a>1e20){dd*=exp2(-33.);ddE+=33.;}else if(a<1e-20){if(ddE<.5)inside=true;else{dd*=exp2(33.);ddE-=33.;}}
     L=Lm;bBack=1.;bHit+=1.;
    }
@@ -542,7 +542,7 @@ float escDeep(vec2 q){
   if(L>.5){m+=L;n+=L-1.;}
   else{
   // the derivative is kept in units of the view size times 2^dE
-  if(detail>1.5){der=dstep(F,z,der)+vec2(jul?0.:exp2(max(-dE,-200.)),0.);if(mx(der)>4294967296.){der*=exp2(-32.);dE+=32.;}}
+  if(fil){der=dstep(F,z,der)+vec2(jul?0.:exp2(max(-dE,-200.)),0.);if(mx(der)>4294967296.){der*=exp2(-32.);dE+=32.;}}
   // inside a minibrot (or a Julia set's inside) the orbit settles into a cycle and d(z)/d(z0) shrinks towards 0: stop early.
   // ddE counts powers of 2 so the running product neither overflows nor underflows.
   if(n>0.){dd=F==6?dstep(F,z,dd):2.*cm(z,dd);float a=dot(dd,dd);if(a>1e20){dd*=exp2(-33.);ddE+=33.;}else if(a<1e-20){if(ddE<.5){inside=true;break;}dd*=exp2(33.);ddE-=33.;}}
@@ -568,7 +568,7 @@ float escDeep(vec2 q){
  float st=detail>.5&&detail<1.5&&trap<.05?1.-trap/.05:0.;
  if(!gone){if(!inside)unres=1.;return st>0.?1.+mod(160.+90.*st,254.):0.;}
  // distance estimate in view units, in log2 so the derivative's exponent can be added in
- if(detail>1.5){float lde=log2(.25*sqrt(m2)*log(m2))-log2(max(length(der),1e-30))-dE-log2(sM)-sE;if(lde<log2(1.3/min(res.x,res.y)))return 0.;}
+ if(fil){float lde=log2(.25*sqrt(m2)*log(m2))-log2(max(length(der),1e-30))-dE-log2(sM)-sE;if(lde<log2(1.3/min(res.x,res.y)))return 0.;}
  float v=idx(n+1.-log2(max(1.,.5*log2(m2))));
  if(st>0.)v=1.+mod(v+110.*st,254.);
  return v;
