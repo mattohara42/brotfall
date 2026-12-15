@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **State** | active |
-| **Updated** | 2026-12-14 |
-| **Last change** | Sierpinski now zooms forever: the view steps back up through the gasket's own self-similarity. The stream background was rebuilt as a few low bubbles a second over a soft water bed (PR #4, merged). |
+| **Updated** | 2026-12-15 |
+| **Last change** | Filaments mode no longer blacks out the screen when a dive on Burning Ship, Distort or the other non-Mandelbrot deep fractals switches to deep drawing (PR #5, merged). The smarter reference choice was measured and dropped. |
 | **Blocked on Matt** | Watch a long Sierpinski fly-in and say if the colour dissolve every 24 levels is noticeable. Try a fly-in past 10^-30 on the phone and the Pi 3B+, including on Distort. Earlier asks still open: rain and waves on real speakers, "Sharp while moving" on and off. |
-| **Next** | Smarter reference choice for deep views (longest-lived point in view), or make filaments match between shallow and deep views. |
+| **Next** | Nothing queued. Filaments now match across the deep switch: the deep shader draws them only for Mandelbrot and Julia, as the normal one always did. Real filament outlines for the other six deep fractals would need dust handling first (on Burning Ship and Distort the outline test blacked out 99 to 100% of the screen). |
 | **Links** | https://brotfall.netlify.app and https://claude.ai/artifact/Qcb1hwkMgX5MnMd7wTPo2P |
 
 ## How the project is shipped
@@ -34,8 +34,9 @@
 - **Testing method.** Headless Chromium with SwiftShader. Inject a `window.__t` hook into a copy of `index.html`, compare `escDeep` probe output with BigInt maths per pixel, and pause the frame loop for timing. SwiftShader is slow, so screenshots of heavy deep views can time out.
 
 - **Extra-deep test spots.** The -2 antenna tip gives varied counts at any depth for all eight deep fractals (Distort and Distort II keep the real axis real). Distort with p[0] = 0.7 is more sensitive there than the Mandelbrot set: some pixels move 3 counts under a one-in-10^7 nudge. A period-1897 minibrot found by ball-period plus Newton from the seahorse spot (about 1e-39 across) exercises rebasing and the inside test. Bisected points give flat counts at depth, so they only catch gross errors. Celtic and Buffalo pixels that disagree by a few counts are usually ones that move that much when their position shifts by one part in 10^7.
+- **Deep speed is set by the pixels, not the reference (measured December 2026).** On a Mandelbrot fly-in from 1e-14 to 1e-36 the centre's orbit escapes after 100 to 500 iterations and the deepest pixel lasts about twice as long. Moving the reference to that deepest pixel changed frame time by a few percent either way, with skip tables on or off, because rebasing already carries pixels past a short reference. A minibrot nucleus as reference (orbit never escapes) was 35 to 45% slower. The skip tables do their job: a typical pixel skips the first half of its iterations in about 11 jumps, then single-steps the rest because its difference has outgrown even a one-step skip's radius. Loosening the radius constant (e in `blaStep`) 16-fold halved one view's time but added wrong pixels in others, so it stays at 2.4e-7.
 
 ## Ideas not done yet
 
 - Past 10^-60: raise `PBN` with a conversion for old saved `hc` values.
-- Smarter reference choice (longest-lived point in view) for faster rendering.
+- Read the reference orbit from a float texture where the chip supports one, keeping RGBA8 as the fallback, to cut the decode cost of every single step. Unproven: time a throwaway version on real hardware first, because SwiftShader timings say little about texture decode cost.
