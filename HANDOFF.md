@@ -4,7 +4,7 @@
 |---|---|
 | **State** | active |
 | **Updated** | 2026-12-15 |
-| **Last change** | Sierpinski now zooms forever: the view steps back up through the gasket's own self-similarity. The stream background was rebuilt as a few low bubbles a second over a soft water bed (PR #4, merged). |
+| **Last change** | Filaments mode no longer blacks out the screen when a dive on Burning Ship, Distort or the other non-Mandelbrot deep fractals switches to deep drawing (PR #5, merged). The smarter reference choice was measured and dropped. |
 | **Blocked on Matt** | Watch a long Sierpinski fly-in and say if the colour dissolve every 24 levels is noticeable. Try a fly-in past 10^-30 on the phone and the Pi 3B+, including on Distort. Earlier asks still open: rain and waves on real speakers, "Sharp while moving" on and off. |
 | **Next** | Nothing queued. Filaments now match across the deep switch: the deep shader draws them only for Mandelbrot and Julia, as the normal one always did. Real filament outlines for the other six deep fractals would need dust handling first (on Burning Ship and Distort the outline test blacked out 99 to 100% of the screen). |
 | **Links** | https://brotfall.netlify.app and https://claude.ai/artifact/Qcb1hwkMgX5MnMd7wTPo2P |
